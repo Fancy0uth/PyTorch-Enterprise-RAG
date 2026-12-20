@@ -1,0 +1,2049 @@
+{
+  "summaries": [
+    {
+      "profile": "E0_dense_only",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 0.9006,
+      "version_coverage": 1.0,
+      "fact_hit_rate": 0.9936,
+      "false_refusal_rate": 0.0,
+      "rbac_zero_leak_rate": 1.0,
+      "trap_refusal_rate": 0.2143,
+      "avg_retries": 0.0,
+      "p50_latency_ms": 4624.2,
+      "p95_latency_ms": 7791.0,
+      "release_gate_passed": false
+    },
+    {
+      "profile": "E3_full_crag",
+      "recall_at_5": 0.8462,
+      "mrr_at_5": 0.8077,
+      "version_coverage": 0.8462,
+      "fact_hit_rate": 0.8462,
+      "false_refusal_rate": 0.1538,
+      "rbac_zero_leak_rate": 1.0,
+      "trap_refusal_rate": 1.0,
+      "avg_retries": 1.0,
+      "p50_latency_ms": 13050.4,
+      "p95_latency_ms": 23937.1,
+      "release_gate_passed": true
+    }
+  ],
+  "outcomes": {
+    "E0_dense_only": [
+      {
+        "profile": "E0_dense_only",
+        "case_id": "pub-01",
+        "category": "public_single_hop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 6900.0,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v2.5.1 中 `pin_memory` 对主机到 GPU 拷贝的作用\n\n## 核心作用：加速主机到 GPU 的拷贝\n\n根据 v2.5.1 的 CUDA 语义文档，当主机到 GPU 的拷贝源自 **pinned（page-locked，页锁定）内存**时，拷贝速度会**快得多** [1]。\n\n## 具体机制与用法\n\n**1. 如何获得 pinned 内存**\n\nCPU 张量和存储对象提供 `pin_memory()` 方法，它返回该对象的一个副本，其数据被放入 pinned 区域 [1]。\n\n**2. 支持异步拷贝，实现传输与计算重叠**\n\n一旦张量或存储被 pin 住，就可以使用**异步 GPU 拷贝**：只需在 `to()` 或 `cuda()` 调用中额外传入 `non_blocking=True` 参数 [1]。文档明确指出，这一机制可用于**将数据传输与计算重叠（overlap）** [1]。\n\n**3. DataLoader 集成**\n\n可以通过向 `DataLoader` 构造函数传入 `pin_memory=True`，让 DataLoader 返回放置在 pinned 内存中的批次 [1]。\n\n## 重要警告（使用限制）\n\n文档特别强调这是一个**高级技巧（advanced tip）** [1]：\n- 如果**过度使用** pinned memory，在 RAM 不足时可能引发严重问题 [1]。\n- 应当意识到 pinning 操作本身**通常是昂贵的（expensive）** [1]。\n\n## 版本说明\n\n本次提供的参考资料仅包含 v2.5.1 的文档内容，**未提供 v1.13.1 的对应资料**，因此无法就 pinned memory 行为进行 v1.13.1 与 v2.5.1 的跨版本对比。上述结论均基于 v2.5.1 文档 [1]。",
+        "cited_files": [
+          "v2.5.1/docs/source/notes/cuda.rst",
+          "v2.5.1/docs/source/notes/faq.rst",
+          "v2.5.1/docs/source/notes/faq.rst",
+          "v2.5.1/docs/source/notes/get_start_xpu.rst",
+          "v2.5.1/docs/source/notes/cuda.rst"
+        ],
+        "cited_versions": [
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "pub-02",
+        "category": "public_single_hop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 8658.1,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v2.5.1 中通过 `torch.use_deterministic_algorithms` 控制复现性与确定性算法\n\n## 1. 基本作用\n\n`torch.use_deterministic_algorithms` 允许你将 PyTorch 配置为在可用时使用确定性算法而非非确定性算法，并且当某个操作已知是非确定性的（且没有确定性替代实现）时抛出错误 [1]。\n\n需要注意，完全可复现的结果并不保证跨 PyTorch 版本、单个 commit 或不同平台一致；即使使用相同种子，CPU 与 GPU 执行之间也可能不可复现 [2]。因此该 API 的作用是**在特定平台、设备和 PyTorch 版本下减少非确定性来源**，而非保证跨环境完全一致 [2]。\n\n## 2. 行为示例\n\n**（1）无确定性实现的操作会报错**\n\n以 `torch.Tensor.index_add_` 的非确定性 CUDA 实现为例，开启后会抛出 `RuntimeError` [1]：\n\n```python\n>>> import torch\n>>> torch.use_deterministic_algorithms(True)\n>>> torch.randn(2, 2).cuda().index_add_(0, torch.tensor([0, 1]), torch.randn(2, 2))\nTraceback (most recent call last):\n  File \"<stdin>\", line 1, in <module>\nRuntimeError: index_add_cuda_ does not have a deterministic implementation, but you set\n'torch.use_deterministic_algorithms(True)'. ...\n```\n\n**（2）存在确定性替代实现的操作会自动切换**\n\n当 `torch.bmm` 使用稀疏-稠密 CUDA 张量调用时，通常使用非确定性算法；但开启确定性标志后，会改用其替代的确定性实现 [1]：\n\n```python\n>>> import torch\n>>> torch.use_deterministic_algorithms(True)\n>>> torch.bmm(torch.randn(2, 2, 2).to_sparse().cuda(), torch.randn(2, 2, 2).cuda())\ntensor([[[ 1.1900, -2.3409],\n         [ 0.4796,  0.8003]],\n        [[ 0.1509,  1.8027],\n         [ 0.0333, -1.1444]]], device='cuda:0')\n```\n\n受影响的完整操作列表需查阅 `torch.use_deterministic_algorithms()` 的文档；若某操作行为与文档不符，或你需要某个尚无确定性实现的操作的确定性版本，可提交 issue [1]。\n\n## 3. 相关配套设置\n\n**（1）CUDA 卷积确定性**\n\n禁用 CUDA 卷积基准测试（benchmarking）只能保证每次运行选择相同算法，但该算法本身仍可能是非确定性的，除非设置了 `torch.use_deterministic_algorithms(True)` 或 `torch.backends.cudnn.deterministic = True` [3]。二者区别在于：后者仅控制这一行为，而 `torch.use_deterministic_algorithms` 会让其他 PyTorch 操作也表现得确定 [3]。\n\n**（2）填充未初始化内存**\n\n`torch.empty`、`torch.Tensor.resize_` 等操作可能返回含未定义值的未初始化内存张量，将其作为输入会导致输出非确定性 [4]。为安全起见，`torch.utils.deterministic.fill_uninitialized_memory` 默认为 `True`，当设置 `torch.use_deterministic_algorithms(True)` 时，会用已知值填充未初始化内存 [4]。但填充会损害性能，若程序合法且不使用未初始化内存作为输入，可关闭该设置以获得更好性能 [4]。\n\n**（3）CUDA 版本与 CUBLAS 环境变量**\n\n若使用 CUDA 张量且 CUDA 版本为 10.2 或更高，应按 CUDA 文档设置环境变量 `CUBLAS_WORKSPACE_CONFIG` [1]。\n\n## 4. 性能权衡\n\n确定性操作通常比非确定性操作慢，因此单次运行性能可能下降；但确定性有助于实验、调试和回归测试，可能在开发阶段节省时间 [2]。\n\n## 5. 关于 v1.13.1 的说明\n\n本次提供的参考资料均来自 v2.5.1 的 `randomness.rst` 与 `gradcheck.rst`，**未包含 v1.13.1 的对应文档**，因此无法就 v1.13.1 与 v2.5.1 在该 API 上的差异进行对比。如需跨版本对比，请补充 v1.13.1 的相关参考资料。",
+        "cited_files": [
+          "v2.5.1/docs/source/notes/randomness.rst",
+          "v2.5.1/docs/source/notes/randomness.rst",
+          "v2.5.1/docs/source/notes/randomness.rst",
+          "v2.5.1/docs/source/notes/randomness.rst",
+          "v2.5.1/docs/source/notes/gradcheck.rst"
+        ],
+        "cited_versions": [
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "pub-03",
+        "category": "public_single_hop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 9562.5,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v2.5.1 中 DDP 相比 DataParallel 的核心优势与通信机制\n\n## 一、DDP 相比 DataParallel 的核心优势\n\n### 1. 多进程 vs 多线程：规避 GIL 开销\n\n根据 v2.5.1 的 CUDA 语义文档，两者的本质区别在于并行方式：\n\n- **DDP 使用多进程（multiprocessing）**：为每个 GPU 创建一个独立进程，每个 GPU 拥有专属进程，从而避免了 Python 解释器 GIL（全局解释器锁）带来的性能开销 [2]。\n- **DataParallel 使用多线程（multithreading）** [2]。\n\n### 2. 官方推荐默认选择\n\n文档明确建议：涉及批量输入和多 GPU 的绝大多数场景，应默认使用 `DistributedDataParallel` 来利用多块 GPU [2]。并且**即使只有单个节点**，也推荐使用 DDP 而非 DataParallel 进行多 GPU 训练 [2]。\n\n### 3. 与 CUDA multiprocessing 的注意事项\n\n文档指出，将 CUDA 模型与 `torch.multiprocessing` 结合使用存在显著陷阱；除非严格满足数据处理要求，否则程序很可能出现错误或未定义行为 [2]。DDP 提供了受支持的、规范化的多进程训练路径。\n\n### 4. 与 TorchDynamo 的协同\n\nDDP 可与 TorchDynamo 配合工作：使用时应**先应用 DDP 模型包装器，再编译模型**，这样 TorchDynamo 才能基于 DDP 的 bucket 大小应用 `DDPOptimizer`（图断优化）[4]。\n\n```python\nddp_model = DDP(model, device_ids=[rank])\nddp_model = torch.compile(ddp_model)\n```\n\n---\n\n## 二、DDP 的通信机制\n\n### 1. 通信前提：ProcessGroup\n\nDDP 依赖 c10d 的 `ProcessGroup` 进行通信，因此应用**必须在构造 DDP 之前创建 `ProcessGroup` 实例** [5]。\n\n### 2. 构造阶段：广播初始状态\n\nDDP 构造函数接收本地模块引用，并将 rank 0 进程的 `state_dict()` **广播**到组内所有其他进程，确保所有模型副本从完全相同的状态开始 [5]。随后每个 DDP 进程创建一个本地 `Reducer`，负责反向传播期间的梯度同步 [5]。\n\n### 3. 梯度分桶（Bucketing）与 allreduce\n\n为提升通信效率，`Reducer` 将参数梯度组织成**桶（bucket）**，每次归约一个桶 [5]：\n\n- 桶大小可通过 DDP 构造函数的 `bucket_cap_mb` 参数配置 [5]。\n- 参数到桶的映射在构造时确定，依据桶大小上限和参数大小，按 `Model.parameters()` 的**大致逆序**分配 [5]。\n- 采用逆序的原因是 DDP 预期梯度在反向传播中大致按该顺序就绪 [5]。\n- 若该假设不成立，可能拖慢 DDP 反向速度，因为 `Reducer` 无法尽早启动通信 [5]。\n\n### 4. 反向传播：autograd hook 触发异步 allreduce\n\n- 构造时为每个参数注册一个 autograd hook [5]。\n- 当某个梯度就绪，对应的 DDP hook 触发，DDP 将该参数梯度标记为可归约 [5]。\n- 当一个桶内所有梯度就绪，`Reducer` 对该桶发起**异步 allreduce**，计算跨所有进程的梯度均值 [5]。\n- 所有桶就绪后，`Reducer` 阻塞等待所有 allreduce 完成，随后将平均梯度写入各参数的 `param.grad` 字段 [5]。\n- 因此反向传播结束后，不同 DDP 进程上对应参数的 `grad` 字段应保持一致 [5]。\n\n### 5. 关键约束：allreduce 顺序必须一致\n\n文档特别强调：DDP 要求所有进程上的 `Reducer` 实例以**完全相同的顺序**调用 allreduce，实现方式是**始终按桶索引顺序**（而非实际桶就绪顺序）执行 allreduce [5]。跨进程 allreduce 顺序不匹配可能导致结果错误或 DDP 反向挂起 [5]。\n\n### 6. 前向传播与 find_unused_parameters\n\n- DDP 将输入传给本地模型；若 `find_unused_parameters=True`，则分析本地模型输出 [5]。\n- 该模式允许在模型子图上运行反向传播：DDP 从模型输出遍历 autograd 图，找出参与反向传播的参数，并将所有未使用参数标记为可归约 [5]。\n- 反向传播时 `Reducer` 只等待未就绪参数，但仍会归约所有桶；标记梯度就绪**并不能帮助 DDP 跳过桶**，但可防止 DDP 在反向传播中无限等待缺失的梯度 [5]。\n- 遍历 autograd 图会带来额外开销，因此**仅在必要时**才应将 `find_unused_parameters` 设为 `True` [5]。\n\n### 7. 优化器步骤\n\n从优化器视角看，它优化的是本地模型；由于所有 DDP 进程的模型副本起始状态相同、且每轮迭代拥有相同的平均梯度，因此各副本可保持同步 [5]。\n\n---\n\n## 三、实现层面的关键组件（v2.5.1 文档所述）\n\n- `distributed.py`：DDP 的 Python 入口，实现初始化步骤与 `forward` 函数；其 `_sync_param` 函数在单个 DDP 进程跨多设备工作时执行进程内参数同步，并将模型 buffer 从 rank 0 广播到其他进程；**进程间参数同步发生在 `Reducer.cpp`** [3]。\n- `comm.h`：实现合并广播（coalesced broadcast）辅助函数，用于初始化期间广播模型状态、以及前向传播前同步模型 buffer [3]。\n- `reducer.h`：提供反向传播中梯度同步的核心实现，包含三个入口：`Reducer` 构造函数（注册 `Reducer::autograd_hook()` 到梯度累加器）、`autograd_hook()`（梯度就绪时由 autograd 引擎调用）、`prepare_for_backward()`（在 DDP 前向结束时调用，当 `find_unused_parameters=True` 时遍历 autograd 图查找未使用参数）[3]。\n\n---\n\n## 四、参考资料缺失说明\n\n1. **版本对比缺失**：本次提供的参考资料**全部来自 v2.5.1**，未包含 v1.13.1 的任何文档，因此无法给出 v1.13.1 与 v2.5.1 在 DDP 优势或通信机制上的逐项差异对比。\n2. **文档时效性提示**：DDP 设计说明本身带有警告——`DistributedDataParallel` 的实现会随时间演进，该设计说明基于 **v1.4 的状态**编写 [1]；同时实现章节中的源码链接指向 **v1.7.0** 的 GitHub 文件 [3]。因此上述内部实现细节（如分桶、hook 机制）虽在 v2.5.1 文档中呈现，但其描述基准可能早于 v2.5.1 的实际代码状态。\n3. **未涵盖内容**：参考资料未涉及 DDP 的具体通信后端（如 NCCL/Gloo）性能对比、`bucket_cap_mb` 的默认值、以及 DataParallel 内部通信机制的细节，故不作推断。",
+        "cited_files": [
+          "v2.5.1/docs/source/notes/ddp.rst",
+          "v2.5.1/docs/source/notes/cuda.rst",
+          "v2.5.1/docs/source/notes/ddp.rst",
+          "v2.5.1/docs/source/notes/ddp.rst",
+          "v2.5.1/docs/source/notes/ddp.rst"
+        ],
+        "cited_versions": [
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "pub-04",
+        "category": "public_single_hop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 7791.0,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v2.5.1 中 FSDP 的分片机制\n\n## 一、参数分片（Parameter Sharding）\n\nFSDP 的分片粒度由 `FullyShardedDataParallel` 的应用位置决定：每次调用 `FullyShardedDataParallel` 会创建一个通信组，该组包含 `module.parameters()` 中的参数，但排除已分配给嵌套 `FullyShardedDataParallel` 实例的参数 [1]。\n\n以 Llama 为例：若对每个 transformer block 以及根模块都应用 FSDP，则每个 transformer block 各有一个通信组，最后根模块还有一个包含初始 embedding 和最终 linear 的通信组 [1]。每个通信组对应一次 all-gather 调用和一次 reduce-scatter 调用 [1]。\n\n分片后每个 rank 上的参数规模为 `total_transformer_block_params_in_B * dtype_bytes / num_gpus` [1]。例如 8 GPU、每个 transformer block 1.6B 参数、fp32（4 字节）时，分片后每个 rank 上每个 block 含 0.2B 参数 [1]。\n\n## 二、通信模式（参数与梯度的聚合/规约）\n\nFSDP 的通信包括三类 [1]：\n1. `forward` 中对参数的 all-gather\n2. `backward` 中对参数的 all-gather\n3. `backward` 中对梯度的 reduce-scatter\n\n若使用 activation checkpointing（`torch.utils.checkpoint.checkpoint`），不会产生额外通信，因为参数在 `backward` 期间本来就会被预取 [1]。\n\n在上述 8 GPU 示例中，每次通信的 payload 为 `0.2*4 = 0.8GB`：`forward` 一次 all-gather 为 0.8GB，`backward` 两次各 0.8GB（1 次 all-gather + 1 次 reduce-scatter），即共 3 次通信、每次 0.8GB [1]。若模型含 10 个 transformer block，则总计 30 次通信、共 24GB [1]。注意该示例未计入 embedding 的额外通信，且若输入/输出 embedding 不共享（untied），通信量会翻倍 [1]。\n\n## 三、缓冲区开销（与分片相关的内存行为）\n\n**通信缓冲区** [2]：\n- `forward` 需要 2x all-gather 缓冲区大小。即使 `forward_prefetch=False`（默认）理论上只需 1 个缓冲区，实际仍为 2x，原因是 flat-parameter 设计下参数直接 view 进 all-gather 缓冲区而不做 copy-out，当 layer 1 的 all-gather 与 layer 0 的 forward 计算重叠时，layer 0 仍在读取其 all-gather 缓冲区 [2]。\n- `backward` 至少需要 2x all-gather 缓冲区大小，且可能更多，因为 `recordStream` 管理跨流分配可能带来额外内存占用，其增量取决于 GPU kernel 与 CPU 的相对时序（非确定性）；`limit_all_gathers=True` 是一种缓解手段 [2]。\n\n**未分片参数缓冲区**：参数从各 rank gather 后需要额外的完整参数缓冲区，大小为 `total_transformer_block_params_in_B * dtype_bytes`，且需要 2 份（一份正在使用、一份正在预取）[2]。示例中为 `2*1.6*4 = 12.8GB`，加上通信缓冲区 `2*1.6*4/8 = 1.6GB`，合计 14.4GB [2]。\n\n**autograd 相关**：现有 FSDP 对 `flat_param`（autograd leaf）做 all-gather，再用 `torch.split` 得到各原始参数的一维 view，再 `torch.view` 回 ND；因此 `backward` 中会出现 `ViewBackward` 和 `SplitWithSizesBackward`（即 concat），每个梯度单独分配，并显式 concat 构造 reduce-scatter 输入缓冲区，导致该峰值点 reduce-scatter 实际需要 2x 缓冲区 [2]。\n\n## 四、优化器状态分片\n\n⚠️ **参考资料缺失说明**：给定的参考资料 [1]–[5] 中**未包含**关于 FSDP 如何分片优化器状态（optimizer state）的说明。参考资料仅覆盖了参数分片、通信 payload、缓冲区大小（[1][2]），以及 Windows 构建（[3]）、DDP + TorchDynamo（[4]）、TF32（[5]）等无关主题。因此无法依据给定资料回答优化器状态分片的具体机制，请补充相关文档（如 FSDP 的 `ShardingStrategy` / `MixedPrecision` / `StateDict` 相关章节）后再作答。\n\n## 五、版本对比说明\n\n⚠️ 给定参考资料中**仅包含 v2.5.1 的文档**，没有 v1.13.1 的对应资料，因此无法进行 v1.13.1 与 v2.5.1 的跨版本对比。上述所有结论均仅适用于 v2.5.1 [1][2]。",
+        "cited_files": [
+          "v2.5.1/docs/source/notes/fsdp.rst",
+          "v2.5.1/docs/source/notes/fsdp.rst",
+          "v2.5.1/docs/source/notes/windows.rst",
+          "v2.5.1/docs/source/notes/ddp.rst",
+          "v2.5.1/docs/source/notes/cuda.rst"
+        ],
+        "cited_versions": [
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "pub-05",
+        "category": "public_single_hop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 4365.4,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.5,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "根据给定的参考资料，**无法回答**该问题。\n\n具体说明：\n\n- 参考资料 [2] 和 [5] 均来自 `v2.5.1/docs/source/notes/serialization.rst`，但 [2] 只覆盖了 `torch.save` 的序列化文件格式（ZIP64 归档结构、`data.pkl`、`byteorder`、`data/`、`version` 等条目），[5] 仅包含该文档的章节标题与目录（\"This note describes how you can save and load PyTorch tensors and module states...\"），正文内容在给定资料中被截断。\n- 两份资料中**均未出现** `weights_only` 参数的任何描述，也没有关于\"安全加载序列化文件\"的建议或相关安全注意事项。\n\n因此，关于 `weights_only` 的默认值、行为、适用场景以及安全加载建议，参考资料存在局部缺失，无法依据现有内容给出结论。建议补充 `serialization.rst` 中 `torch.load` 相关章节（尤其是 `weights_only` 参数说明部分）后再作答。",
+        "cited_files": [
+          "v2.5.1/docs/source/notes/modules.rst",
+          "v2.5.1/docs/source/notes/serialization.rst",
+          "v2.5.1/torch/utils/data/sampler.py",
+          "v2.5.1/docs/source/notes/windows.rst",
+          "v2.5.1/docs/source/notes/serialization.rst"
+        ],
+        "cited_versions": [
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "pub-06",
+        "category": "public_single_hop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 6067.0,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v2.5.1 `torch/optim/adamw.py` 中 AdamW 的主要初始化参数\n\n## 说明：参考资料覆盖范围\n\n需要先如实指出：给定的参考资料 [1] 只包含 `torch.optim.adamw.adamw` **函数式 API**（`def adamw(...)`）的源码，**并未包含 `torch.optim.AdamW` 类的 `__init__` 方法源码**。因此，下面列出的参数是依据该函数式 API 的签名（其关键字参数与 `AdamW` 类初始化参数相对应）整理而来；类 `__init__` 中可能存在的额外校验逻辑或默认值细节，参考资料中缺失，无法确认。\n\n## 一、函数式 API 签名中的参数（[1]）\n\n`adamw` 的完整签名如下 [1]：\n\n```python\ndef adamw(\n    params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps,\n    foreach=None, capturable=False, differentiable=False, fused=None,\n    grad_scale=None, found_inf=None, has_complex=False,\n    *, amsgrad, beta1, beta2, lr, weight_decay, eps, maximize,\n)\n```\n\n### 1. 位置参数（优化器状态张量列表，由类内部维护，非用户直接传入）[1]\n- `params`：参数张量列表\n- `grads`：梯度列表\n- `exp_avgs`：一阶动量（指数移动平均）列表\n- `exp_avg_sqs`：二阶动量（平方梯度指数移动平均）列表\n- `max_exp_avg_sqs`：AMSGrad 使用的最大二阶动量列表\n- `state_steps`：每参数步数列表（须为单元素张量列表，否则报错）[1]\n\n### 2. 执行模式相关参数（用户可配置）[1]\n- `foreach: Optional[bool] = None`：是否使用多张量（multi-tensor）实现\n- `fused: Optional[bool] = None`：是否使用融合（fused）实现\n- `capturable: bool = False`：是否支持 CUDA graph 捕获\n- `differentiable: bool = False`：是否支持可微优化\n- `grad_scale: Optional[Tensor] = None`、`found_inf: Optional[Tensor] = None`：梯度缩放与 inf 检测（用于混合精度场景）\n- `has_complex: bool = False`：是否包含复数参数\n\n### 3. 关键字专用参数（算法超参数）[1]\n- `amsgrad: bool`\n- `beta1: float`、`beta2: float`\n- `lr: Union[float, Tensor]`\n- `weight_decay: float`\n- `eps: float`\n- `maximize: bool`\n\n## 二、`foreach` 与 `fused` 的默认行为（重点）[1]\n\n源码中对这两个参数有明确的默认选择逻辑：\n\n1. **两者均未指定时**（`fused is None and foreach is None`）：调用 `_default_to_fused_or_foreach(params, differentiable, use_fused=False)` 决定 `foreach`，即**默认倾向启用 foreach，而 fused 默认关闭**。源码注释明确说明这是有意为之——希望给 fused 实现留出成熟时间，即使它通常更快 [1]。\n2. **特殊回退**：若 `foreach` 被启用、但 `lr` 是 Tensor 且 `capturable=False`，则强制将 `foreach` 置为 `False` [1]。\n3. **未指定时的兜底**：`fused is None` → `fused = False`；`foreach is None` → `foreach = False` [1]。\n4. **与 TorchScript 的互斥**：`foreach` 或 `fused` 为真时，`torch.jit.script` 会抛出 `RuntimeError` [1]。\n\n## 三、实现分派逻辑 [1]\n\n根据上述开关，函数最终分派到三种实现之一：\n- `fused` 且非 scripting → `_fused_adamw`\n- `foreach` 且非 scripting → `_multi_tensor_adamw`\n- 否则 → `_single_tensor_adamw`\n\n## 四、关于 `weight_decay`\n\n`weight_decay: float` 是 `adamw` 的关键字专用参数之一 [1]，作为算法超参数传入底层实现。参考资料 [1] 未展示其默认值（该默认值通常在 `AdamW.__init__` 中定义，但该类源码未在给定资料中提供），因此无法从现有资料确认其默认数值。\n\n## 五、跨版本对比说明\n\n给定参考资料**仅包含 v2.5.1 的源码**，未提供 v1.13.1 的 `adamw.py` 内容，因此无法进行 v1.13.1 与 v2.5.1 的逐项差异对比。如需该对比，请补充 v1.13.1 的对应源码资料。",
+        "cited_files": [
+          "v2.5.1/torch/optim/adamw.py",
+          "v2.5.1/torch/optim/adam.py",
+          "v2.5.1/torch/optim/adagrad.py",
+          "v2.5.1/torch/optim/adamax.py",
+          "v2.5.1/torch/optim/adagrad.py"
+        ],
+        "cited_versions": [
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "pub-07",
+        "category": "public_single_hop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 5248.2,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.3333,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "根据 v2.5.1 的 `torch/utils/data/dataloader.py` 中 `DataLoader` 类的文档字符串，可确认的约束条件如下：\n\n**prefetch_factor**\n- 它是 keyword-only 参数，含义为每个 worker 预先加载的 batch 数量；`2` 表示所有 worker 合计预取 `2 * num_workers` 个 batch [3]。\n- 默认值取决于 `num_workers`：当 `num_workers=0` 时默认值为 `None`；当 `num_workers > 0` 时默认值为 `2` [3]。\n\n**persistent_workers**\n- 若为 `True`，DataLoader 在数据集被消费一次后不会关闭 worker 进程，从而保持各 worker 的 `Dataset` 实例存活；默认值为 `False` [3]。\n\n**关于两者的显式约束**\n- 在所给参考资料 [3] 的 `DataLoader` 类文档字符串中，**没有出现** `persistent_workers=True` 必须配合 `num_workers > 0`、或 `prefetch_factor` 仅在 `num_workers > 0` 时生效之类的显式约束说明或报错描述。资料 [3] 仅给出了上述参数含义与默认值规则，未包含参数校验逻辑（如 `__init__` 方法体中的断言/异常）。\n- 因此，若需确认“`persistent_workers=True` 且 `num_workers=0` 会报错”这类具体行为，需查阅 `DataLoader.__init__` 的实现代码，而该部分未包含在给定参考资料中，此处如实指出资料缺失。\n\n**版本对比说明**\n- 参考资料仅提供 v2.5.1 的内容，未提供 v1.13.1 的对应源码，因此无法就 `persistent_workers` 与 `prefetch_factor` 的约束条件做 v1.13.1 与 v2.5.1 的跨版本差异对比。",
+        "cited_files": [
+          "v2.5.1/torch/utils/data/_utils/worker.py",
+          "v2.5.1/docs/source/notes/fsdp.rst",
+          "v2.5.1/torch/utils/data/dataloader.py",
+          "v2.5.1/docs/source/notes/randomness.rst",
+          "v2.5.1/torch/optim/optimizer.py"
+        ],
+        "cited_versions": [
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "pub-08",
+        "category": "public_single_hop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 6556.8,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v1.13.1 `torch/optim/sgd.py` 中 momentum / dampening / nesterov 的校验与使用\n\n## 一、参数校验（`SGD.__init__`）\n\n在 `SGD.__init__` 中，三个参数的相关校验如下 [5]：\n\n1. **momentum 非负校验**：若 `momentum < 0.0`，抛出 `ValueError(\"Invalid momentum value: ...\")` [5]。\n2. **nesterov 与 momentum/dampening 的联合校验**：若 `nesterov` 为真，且 `momentum <= 0` 或 `dampening != 0`，抛出 `ValueError(\"Nesterov momentum requires a momentum and zero dampening\")` [5]。\n3. **dampening 本身没有独立的取值范围校验**（源码中未见对 `dampening` 的单独检查），它只通过上述 nesterov 联合条件被间接约束 [5]。\n4. 三个参数均被写入 `defaults` 字典（`momentum`、`dampening`、`nesterov`），作为参数组默认值传给 `Optimizer` 基类 [5]。\n\n> 说明：`__init__` 签名中 `momentum=0, dampening=0, nesterov=False` 为默认值 [5]；类文档字符串中同样标注 `momentum (default: 0)`、`dampening (default: 0)`、`nesterov (default: False)` [1]。\n\n## 二、算法层面的使用（文档公式）\n\n类文档给出的伪代码描述了三个参数在更新循环中的作用 [1]：\n\n- **momentum（μ）**：当 `μ ≠ 0` 时启用动量分支；`t > 1` 时 `b_t ← μ·b_{t-1} + (1-τ)·g_t`，`t = 1` 时 `b_t ← g_t` [1]。\n- **dampening（τ）**：出现在动量缓冲更新式中的 `(1-τ)` 系数上 [1]。\n- **nesterov**：若为真，则 `g_t ← g_t + μ·b_t`；否则 `g_t ← b_t` [1]。\n\n文档还特别说明：本实现的 Momentum 更新形式为 `v_{t+1} = μ·v_t + g_{t+1}`、`p_{t+1} = p_t - lr·v_{t+1}`，与 Sutskever 等人及其他框架的 `v_{t+1} = μ·v_t + lr·g_{t+1}` 形式不同，Nesterov 版本也做了相应修改 [1]。\n\n## 三、实际代码实现（`_single_tensor_sgd`）\n\n在单张量实现 `_single_tensor_sgd` 中，三个参数的具体使用逻辑为 [3]：\n\n```python\nif momentum != 0:\n    buf = momentum_buffer_list[i]\n    if buf is None:\n        buf = torch.clone(d_p).detach()\n        momentum_buffer_list[i] = buf\n    else:\n        buf.mul_(momentum).add_(d_p, alpha=1 - dampening)\n    if nesterov:\n        d_p = d_p.add(buf, alpha=momentum)\n    else:\n        d_p = buf\n```\n\n对应关系：\n\n- **momentum**：作为是否进入动量分支的开关（`momentum != 0`），并在缓冲更新时作为 `buf.mul_(momentum)` 的乘数 [3]。\n- **dampening**：在缓冲更新中作为 `add_(d_p, alpha=1 - dampening)` 的系数 [3]。\n- **nesterov**：为真时用 `d_p = d_p.add(buf, alpha=momentum)`（即梯度加上 `momentum·buf`）；为假时直接用 `d_p = buf` [3]。\n- 首次迭代（`buf is None`）时，缓冲被初始化为当前梯度的克隆，此时**不使用 dampening**，与文档伪代码中 `t = 1` 时 `b_t ← g_t` 一致 [1][3]。\n\n## 四、分发路径\n\n`sgd` 函数根据 `foreach` 参数选择实现：`foreach` 为 `None` 时置为 `False`；`foreach` 为真且非 TorchScript 时使用 `_multi_tensor_sgd`，否则使用 `_single_tensor_sgd`；`foreach` 为真且处于 `torch.jit.is_scripting()` 时抛出 `RuntimeError('torch.jit.script not supported with foreach optimizers')` [2]。`momentum`、`dampening`、`nesterov` 作为关键字参数原样传递给所选实现函数 [2]。\n\n## 五、资料缺失说明\n\n- 给定参考资料仅包含 v1.13.1 的 `sgd.py` 相关片段，**未提供 v2.5.1 的对应源码**，因此无法进行跨版本对比。\n- 参考资料中未包含 `_multi_tensor_sgd` 的实现代码，故无法确认 foreach 路径下三个参数的具体处理细节（仅能确认参数被透传 [2]）。",
+        "cited_files": [
+          "v1.13.1/torch/optim/sgd.py",
+          "v1.13.1/torch/optim/sgd.py",
+          "v1.13.1/torch/optim/sgd.py",
+          "v1.13.1/docs/source/notes/modules.rst",
+          "v1.13.1/torch/optim/sgd.py"
+        ],
+        "cited_versions": [
+          "v1.13.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "cmp-01",
+        "category": "cross_version_multihop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 5390.0,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v1.13.1 与 v2.5.1 中 AMP（autocast 与 GradScaler）API 演进对比\n\n## 一、命名空间（currentmodule）的变化\n\n**v1.13.1**：文档的 `currentmodule` 为 `torch.cuda.amp`，即 AMP 相关 API 归属于 CUDA 专用命名空间 `torch.cuda.amp` [1]。\n\n**v2.5.1**：文档的 `currentmodule` 改为 `torch.amp`，即 AMP 相关 API 已迁移到更通用的 `torch.amp` 命名空间 [2]。\n\n这是两个版本之间最显著的 API 命名空间差异：从 CUDA 专属的 `torch.cuda.amp` 演进为设备无关的 `torch.amp` [1][2]。\n\n## 二、GradScaler 类路径的变化\n\n**v1.13.1**：GradScaler 的完整类路径为 `torch.cuda.amp.GradScaler` [1]。\n\n**v2.5.1**：GradScaler 的完整类路径为 `torch.amp.GradScaler` [2]。\n\n## 三、autocast 的用法与设备支持\n\n**v1.13.1**：`torch.autocast` 用于为选定区域启用自动转换，自动为 GPU 操作选择精度以提升性能并保持准确度 [1]。在多模型/多优化器示例中，autocast 的调用形式为 `autocast(device_type='cuda', dtype=torch.float16)` [5]。\n\n**v2.5.1**：`torch.autocast` 的定位描述与 v1.13.1 一致（为选定区域启用自动转换，自动为操作选择精度）[2]。但 GradScaler 的描述中新增了对 XPU 的说明：梯度缩放可改善使用 `float16`（**在 CUDA 和 XPU 上默认**）梯度的网络收敛 [2]。这表明 v2.5.1 的 AMP 支持范围已从 CUDA 扩展到 XPU 等设备，与命名空间从 `torch.cuda.amp` 迁移到 `torch.amp` 相呼应 [1][2]。\n\n## 四、GradScaler 用法（多模型/多损失/多优化器场景）\n\n**v1.13.1** 明确给出了多损失、多优化器场景下的使用规则 [5]：\n- 多个损失时，必须对每个损失分别调用 `scaler.scale` [5]；\n- 多个优化器时，可对任意一个单独调用 `scaler.unscale_`，且必须对每个优化器分别调用 `scaler.step` [5]；\n- `scaler.update` 只能在本次迭代所有优化器都 step 之后调用一次 [5]；\n- 每个优化器独立检查梯度中的 inf/NaN 并独立决定是否跳过该步，可能出现一个优化器跳过而另一个不跳过的情形 [5]。\n\n**v2.5.1**：参考资料中未包含多模型/多损失/多优化器章节的具体内容，因此无法确认该部分用法在 v2.5.1 中是否有变化——**此处存在参考资料局部缺失** [2]。\n\n## 五、多 GPU 场景\n\n**v1.13.1** 与 **v2.5.1** 在该章节的说明一致：所述问题仅影响 `autocast`，`GradScaler` 的用法不变 [3][4]。两版本均保留了 `amp-dataparallel` 相关锚点 [3][4]。\n\n## 六、小结\n\n| 维度 | v1.13.1 | v2.5.1 |\n|---|---|---|\n| currentmodule | `torch.cuda.amp` [1] | `torch.amp` [2] |\n| GradScaler 路径 | `torch.cuda.amp.GradScaler` [1] | `torch.amp.GradScaler` [2] |\n| autocast 定位 | 为选定区域启用自动转换，自动选择 GPU 操作精度 [1] | 描述一致，自动为操作选择精度 [2] |\n| 设备支持描述 | 仅提及 GPU/CUDA [1] | GradScaler 描述新增 XPU（CUDA 与 XPU 上默认 float16）[2] |\n| 多优化器用法 | 有明确规则说明 [5] | 参考资料未包含该章节，无法对比 |\n\n**总体演进方向**：AMP API 从 CUDA 专属命名空间 `torch.cuda.amp` 迁移到设备无关的 `torch.amp`，并扩展了对 XPU 等设备的支持 [1][2]。核心概念（autocast 与 GradScaler 配合使用、梯度缩放缓解 float16 梯度下溢）在两版本中保持一致 [1][2]。",
+        "cited_files": [
+          "v1.13.1/docs/source/notes/amp_examples.rst",
+          "v2.5.1/docs/source/notes/amp_examples.rst",
+          "v1.13.1/docs/source/notes/amp_examples.rst",
+          "v2.5.1/docs/source/notes/amp_examples.rst",
+          "v1.13.1/docs/source/notes/amp_examples.rst"
+        ],
+        "cited_versions": [
+          "v1.13.1",
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "cmp-02",
+        "category": "cross_version_multihop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 6480.2,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v1.13.1 与 v2.5.1 CUDA 显存分配器配置对比\n\n## 一、v1.13.1 的 `PYTORCH_CUDA_ALLOC_CONF` 可用选项\n\n在 v1.13.1 中，缓存分配器行为可通过环境变量 `PYTORCH_CUDA_ALLOC_CONF` 控制，格式为 `<option>:<value>,<option2>:<value2>...`，文档列出的可用选项共 4 个 [1]：\n\n| 选项 | 作用 |\n|---|---|\n| `max_split_size_mb` | 阻止分配器拆分大于该大小（MB）的块，有助于减少碎片；默认值 unlimited（所有块均可拆分）；性能代价从\"零\"到\"显著\"不等，应作为 OOM 场景下的最后手段 [1] |\n| `roundup_power2_divisions` | 将请求的分配大小向上取整到最近的 2 的幂分段，以更好利用块；示例：1200 在 4 分段下取整为 1280 [1] |\n| `roundup_bypass_threshold_mb` | 对超过阈值（MB）的大分配请求绕过取整，有助于降低预期长期存活的大分配的内存占用 [1] |\n| `garbage_collection_threshold` | 主动回收未使用显存，避免触发昂贵的 sync-and-reclaim-all（`release_cached_blocks`）；阈值需在 0.0 与 1.0 之间（如 0.8 表示使用率超 80% 时开始回收）[1] |\n\n**v1.13.1 中未出现**：`backend` 选项、`expandable_segments` 选项，以及 `cudaMallocAsync` 相关说明 [1]。\n\n## 二、v2.5.1 的 `PYTORCH_CUDA_ALLOC_CONF` 可用选项\n\nv2.5.1 文档在 \"Optimizing memory usage with `PYTORCH_CUDA_ALLOC_CONF`\" 小节下列出的选项 [4]：\n\n| 选项 | 作用 |\n|---|---|\n| `backend` | **新增**。选择底层分配器实现：`native`（PyTorch 原生实现，默认）或 `cudaMallocAsync`（CUDA 内置异步分配器，要求 CUDA 11.4 或更新）。`backend` 作用于进程内所有设备，不能按设备单独指定 [4] |\n| `max_split_size_mb` | 与 v1.13.1 语义相同，但**仅对 `backend:native` 有意义**；使用 `backend:cudaMallocAsync` 时被忽略 [4] |\n| `roundup_power2_divisions` | 语义与 v1.13.1 相同，但**新增了按 2 的幂区间分别设置分段数的能力**（如 `[256:1,512:2,1024:4,>:8]`）；同样仅对 `backend:native` 有意义，`cudaMallocAsync` 下被忽略 [4] |\n| `garbage_collection_threshold` | 语义与 v1.13.1 相同，但**仅对 `backend:native` 有意义**，`cudaMallocAsync` 下被忽略 [4] |\n| `expandable_segments` | **新增**（实验性，默认 `False`）。设为 `True` 时指示分配器创建可后续扩展的 CUDA 分配，以更好处理分配大小频繁变化的场景（如变化的 batch size）[4] |\n\n## 三、关键差异总结\n\n1. **`backend` 选项（v2.5.1 新增）**：v1.13.1 的参考资料中不存在该选项，分配器实现不可通过此环境变量切换 [1]；v2.5.1 引入 `native` / `cudaMallocAsync` 两种后端，且 `cudaMallocAsync` 要求 CUDA 11.4+ [4]。\n\n2. **`cudaMallocAsync` 的引入**：v1.13.1 参考资料中完全没有 `cudaMallocAsync` 的提及 [1]；v2.5.1 中它是可选的底层分配器实现，并且选择该后端后 `max_split_size_mb`、`roundup_power2_divisions`、`garbage_collection_threshold` 均被忽略 [4]。\n\n3. **`expandable_segments`（v2.5.1 新增）**：v1.13.1 参考资料中不存在 [1]；v2.5.1 中为实验性选项，默认 `False`，用于应对分配大小频繁变化的场景（如 batched inference 中 batch size 从 N 变为 N+1）[4]。\n\n4. **`roundup_power2_divisions` 的增强**：v1.13.1 仅支持单一值应用于所有分配大小 [1]；v2.5.1 支持以键值对数组按 2 的幂区间分别设置分段数 [4]。\n\n5. **`roundup_bypass_threshold_mb`**：仅出现在 v1.13.1 的参考资料中 [1]；v2.5.1 的参考资料 [4] 中**未列出该选项**——需注意这可能反映该选项在 v2.5.1 文档中未被收录（或已移除），但仅凭给定资料无法确认其确切状态，此处如实指出资料缺失。\n\n6. **`max_split_size_mb` 与 `garbage_collection_threshold`**：两者在 v1.13.1 与 v2.5.1 中语义一致，但 v2.5.1 明确限定它们仅在 `backend:native` 下生效 [1][4]。\n\n## 四、资料完整性说明\n\n- 给定参考资料中，v1.13.1 的 CUDA 文档片段 [1] 在 `garbage_collection_threshold` 之后即被截断（以 `.. _cufft-plan-cache:` 结尾），因此无法确认 v1.13.1 文档中是否还有后续选项（例如是否存在 `expandable_segments` 的早期描述）——**该部分资料缺失，无法断言**。\n- v2.5.1 的参考资料 [4] 仅覆盖 `PYTORCH_CUDA_ALLOC_CONF` 小节，未包含 v2.5.1 中 `empty_cache`、`memory_stats` 等基础内存管理 API 的完整描述，故本对比仅限分配器配置选项层面。\n- 参考资料 [2]（Intel GPU）与 [3]（HIP/ROCm）与本次 CUDA 分配器对比问题无直接关联，未纳入结论。",
+        "cited_files": [
+          "v1.13.1/docs/source/notes/cuda.rst",
+          "v2.5.1/docs/source/notes/get_start_xpu.rst",
+          "v1.13.1/docs/source/notes/hip.rst",
+          "v2.5.1/docs/source/notes/cuda.rst",
+          "v1.13.1/docs/source/notes/cuda.rst"
+        ],
+        "cited_versions": [
+          "v1.13.1",
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "cmp-03",
+        "category": "cross_version_multihop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 6736.2,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v1.13.1 vs v2.5.1：`torch/optim/adamw.py` 参数与 fused/foreach 支持差异\n\n## 一、函数签名参数差异\n\n### v1.13.1 [1]\n`adamw` 函数签名包含以下参数：\n- 位置/关键字参数：`params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps`\n- 默认参数：`foreach: bool = None`、`capturable: bool = False`\n- 仅关键字参数：`amsgrad, beta1, beta2, lr: float, weight_decay, eps, maximize`\n\n### v2.5.1 [2]\n在 v1.13.1 基础上新增了多个参数：\n- `foreach: Optional[bool] = None`（类型标注由 `bool` 改为 `Optional[bool]`）\n- 新增 `differentiable: bool = False`\n- 新增 `fused: Optional[bool] = None`\n- 新增 `grad_scale: Optional[Tensor] = None`\n- 新增 `found_inf: Optional[Tensor] = None`\n- 新增 `has_complex: bool = False`\n- `lr` 类型由 `float` 扩展为 `Union[float, Tensor]`\n\n此外，v2.5.1 在函数上增加了装饰器 `@_disable_dynamo_if_unsupported(single_tensor_fn=_single_tensor_adamw)` [2]，v1.13.1 无此装饰器 [1]。\n\n## 二、fused 支持差异\n\n### v1.13.1 [1]\n**v1.13.1 的 `adamw` 函数不支持 `fused` 参数**，函数体内也没有任何 fused 分支逻辑。其实现路径只有两条：\n- `foreach=True` 且非 scripting → `_multi_tensor_adamw`\n- 否则 → `_single_tensor_adamw`\n\n（对比：同版本 v1.13.1 的 `adam.py` 已包含 `fused: bool = False` 参数及 `_fused_adam` 分支 [3]，说明 v1.13.1 中 fused 支持在 Adam 与 AdamW 之间并不一致。）\n\n### v2.5.1 [2]\nv2.5.1 的 `adamw` 新增 `fused: Optional[bool] = None`，并引入第三条实现路径：\n- `fused=True` 且非 scripting → `_fused_adamw`\n- `elif foreach=True` 且非 scripting → `_multi_tensor_adamw`\n- 否则 → `_single_tensor_adamw`\n\n同时新增 scripting 检查：`fused and torch.jit.is_scripting()` 时抛出 `RuntimeError(\"torch.jit.script not supported with fused optimizers\")` [2]。\n\n## 三、foreach 默认行为差异\n\n### v1.13.1 [1]\n`foreach` 为 `None` 时直接置为 `False`（源码注释为 \"Placeholder for more complex foreach logic to be added when value is not set\"），即**默认不使用 foreach**。\n\n### v2.5.1 [2]\n`foreach` 为 `None` 时不再简单置 `False`，而是通过 `_default_to_fused_or_foreach(params, differentiable, use_fused=False)` 自动决策 [2][4]：\n- 若处于 scripting 或 `differentiable=True`，返回 `(False, False)` [4]\n- 否则根据参数类型、设备是否在 foreach 支持设备列表中等条件判断是否启用 foreach [4]\n- 特别地，当 `foreach` 被启用但 `lr` 是 `Tensor` 且 `capturable=False` 时，会强制将 `foreach` 置回 `False` [2]\n\n注意：v2.5.1 中 `fused` 与 `foreach` 均为 `None` 时，调用 `_default_to_fused_or_foreach(..., use_fused=False)`，即**默认优先 foreach 而非 fused**（源码注释说明这是为 fused 实现留出成熟时间）[2]。\n\n## 四、其他行为差异\n\n- **state_steps 校验**：v1.13.1 无条件校验 `state_steps` 必须为单元素 Tensor 列表 [1]；v2.5.1 增加了 `not torch._utils.is_compiling()` 前置条件，编译模式下跳过该校验 [2]。\n- **传递给底层函数的参数**：v1.13.1 仅传递 `capturable` [1]；v2.5.1 额外传递 `differentiable, grad_scale, found_inf, has_complex` [2]。\n\n## 五、小结表\n\n| 维度 | v1.13.1 [1] | v2.5.1 [2] |\n|---|---|---|\n| `fused` 参数 | 无 | 有（`Optional[bool]=None`） |\n| `_fused_adamw` 分支 | 无 | 有 |\n| `foreach=None` 默认 | 直接 `False` | 经 `_default_to_fused_or_foreach` 自动决策 |\n| `differentiable` | 无 | 有 |\n| `grad_scale`/`found_inf` | 无 | 有 |\n| `has_complex` | 无 | 有 |\n| `lr` 类型 | `float` | `Union[float, Tensor]` |\n| dynamo 装饰器 | 无 | 有 |\n\n**参考资料完整性说明**：以上结论均基于给定的 `adamw.py` 函数定义片段；`_fused_adamw`、`_multi_tensor_adamw`、`_single_tensor_adamw` 等底层实现函数体未在参考资料中给出，因此无法对比其内部实现细节。",
+        "cited_files": [
+          "v1.13.1/torch/optim/adamw.py",
+          "v2.5.1/torch/optim/adamw.py",
+          "v1.13.1/torch/optim/adam.py",
+          "v2.5.1/torch/optim/optimizer.py",
+          "v1.13.1/docs/source/notes/extending.rst"
+        ],
+        "cited_versions": [
+          "v1.13.1",
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "cmp-04",
+        "category": "cross_version_multihop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 6022.9,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v1.13.1 与 v2.5.1 serialization 文档对比：安全序列化与加载机制\n\n## 一、总体结论\n\n在给定的参考资料范围内，**v1.13.1 与 v2.5.1 的 serialization 文档在\"安全序列化与加载机制\"方面没有实质性差异**。两个版本中关于跨版本保存/加载 ScriptModules 的核心表述逐字一致，且参考资料中**未出现**任何关于 `weights_only`、安全加载模式、pickle 安全限制等\"安全序列化\"专门机制的说明。因此，若用户所指的\"安全序列化\"是指 PyTorch 后续版本引入的 `torch.load(weights_only=...)` 等安全加载特性，**参考资料中不存在相关记载，无法据此作答**。\n\n## 二、逐项对比\n\n### 1. 跨版本保存/加载 ScriptModules 的总体建议（两版本一致）\n\nv1.13.1 与 v2.5.1 的文档均给出完全相同的建议：推荐使用**相同版本**的 PyTorch 保存和加载模块；旧版本可能不支持新模块，新版本可能移除或修改旧行为；这些变更在 release notes 中明确描述，依赖已变更功能的模块可能需要更新才能继续正常工作；在有限情况下（下文详述），PyTorch 会保留序列化 ScriptModules 的历史行为以避免需要更新 [1][2]。\n\n- **v1.13.1**：表述如上 [1]。\n- **v2.5.1**：表述与 v1.13.1 逐字相同 [2]。\n\n### 2. 历史行为保留机制（两版本均记载，内容一致）\n\n两个版本的文档都说明：在有限情况下，PyTorch 会保留序列化 ScriptModules 的历史行为，使其无需更新即可继续工作 [1][2]。参考资料中给出的具体示例（见 [3][5]，均来自 v1.13.1 文档）包括：\n\n- **`torch.div` 整数除法**：PyTorch 1.5 及更早版本对两个整数输入执行 floor division（`5 / 3 → tensor(1)`），1.7 起改为真除法（`5 / 3 → tensor(1.6667)`）；在 1.6 之前序列化的 ScriptModules 即使在新版本加载，仍保持 floor division 行为；而在 1.6 及之后序列化、使用 `torch.div` 的 ScriptModules 无法在更早版本加载 [3]。\n- **`torch.full` 的 dtype 推断**：PyTorch 1.5 及更早版本无论填充值为何都返回 float 张量，1.7 起从填充值推断 dtype；在 1.6 之前序列化的 ScriptModules 仍默认返回 float 张量；在 1.6 及之后序列化、使用 `torch.full` 的 ScriptModules 无法在更早版本加载 [5]。\n\n> 说明：上述两条示例在参考资料中仅以 v1.13.1 文档形式提供 [3][5]；v2.5.1 文档中对应小节的具体内容未在参考资料中给出，无法确认其是否逐字相同。\n\n### 3. `torch.save` 序列化文件格式（仅 v2.5.1 有记载）\n\n参考资料中，**仅 v2.5.1 文档**包含\"Serialized file format for `torch.save`\"小节 [4]，v1.13.1 文档中无对应内容。该小节说明：\n\n- 自 PyTorch 1.6.0 起，`torch.save` 默认返回未压缩的 ZIP64 归档，除非用户设置 `_use_new_zipfile_serialization=False` [4]。\n- 归档内文件顺序为 `data.pkl`、`byteorder`（**added in PyTorch 2.1.0**）、`data/`（各 storage 单独成文件）、`version` [4]。\n- `data.pkl` 是传入 `torch.save` 的对象经 pickle 的结果（不含其中的 `torch.Storage` 对象）；`byteorder` 保存保存时的 `sys.byteorder`（\"little\" 或 \"big\"）；`version` 保存保存时的版本号供加载时使用 [4]。\n- 保存时 PyTorch 确保每个文件的本地文件头填充到 64 字节的倍数偏移，保证每个文件偏移 64 字节对齐 [4]。\n- 注意：XLA 等设备上的张量以 pickle 的 numpy 数组形式序列化，其 storage 不被序列化，此时 checkpoint 中可能不存在 `data/` [4]。\n\n**版本差异点**：`byteorder` 条目是 **PyTorch 2.1.0 新增**的 [4]，因此 v1.13.1 时期的归档格式中不含该条目（该结论由 [4] 的\"added in PyTorch 2.1.0\"标注直接推出；v1.13.1 文档本身未描述此格式）。\n\n## 三、关于\"安全序列化\"的缺失说明\n\n参考资料中**没有任何**关于以下内容的记载：\n\n- `torch.load` 的 `weights_only` 参数或安全加载模式；\n- 对 pickle 反序列化安全风险的说明或限制；\n- 加载不可信 checkpoint 的安全建议。\n\n因此，无法基于给定参考资料对 v1.13.1 与 v2.5.1 在\"安全序列化/安全加载\"专门机制上的差异作出结论。若需该对比，需补充两版本 serialization 文档中相关小节的参考资料。",
+        "cited_files": [
+          "v1.13.1/docs/source/notes/serialization.rst",
+          "v2.5.1/docs/source/notes/serialization.rst",
+          "v1.13.1/docs/source/notes/serialization.rst",
+          "v2.5.1/docs/source/notes/serialization.rst",
+          "v1.13.1/docs/source/notes/serialization.rst"
+        ],
+        "cited_versions": [
+          "v1.13.1",
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "cmp-05",
+        "category": "cross_version_multihop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 6471.7,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v1.13.1 → v2.5.1：`DataLoader` 参数设计演进对比\n\n以下对比仅基于给定的两份 `torch/utils/data/dataloader.py` 源码片段 [1][2]。\n\n## 一、参数列表的增删\n\n**新增参数：`multiprocessing_context`**\n\n- **v1.13.1**：参数列表中**没有** `multiprocessing_context` [1]。\n- **v2.5.1**：新增 `multiprocessing_context (str or multiprocessing.context.BaseContext, optional)`，说明为：若为 `None`，则使用操作系统的默认 multiprocessing context（默认 `None`）[2]。同时 v2.5.1 文档末尾新增了 `.. _multiprocessing context:` 的链接锚点指向 Python 官方文档 [2]。\n\n其余参数（`dataset`、`batch_size`、`shuffle`、`sampler`、`batch_sampler`、`num_workers`、`collate_fn`、`pin_memory`、`drop_last`、`timeout`、`worker_init_fn`、`generator`、`prefetch_factor`、`persistent_workers`、`pin_memory_device`）在两个版本中均存在 [1][2]。\n\n## 二、`prefetch_factor` 的默认值语义变化（关键差异）\n\n- **v1.13.1**：文档直接写明默认值为 `2`（\"default: ``2``\"），未区分 `num_workers` 取值 [1]。\n- **v2.5.1**：默认值改为**依赖 `num_workers`**：当 `num_workers=0` 时默认为 `None`；当 `num_workers > 0` 时默认为 `2` [2]。\n\n与之对应，类属性注解也发生变化：\n\n- **v1.13.1**：`prefetch_factor: int` [1]\n- **v2.5.1**：`prefetch_factor: Optional[int]` [2]\n\n即类型从非可选变为可选，与 `num_workers=0` 时默认 `None` 的新语义一致 [1][2]。\n\n## 三、`pin_memory_device` 的文档措辞调整\n\n- **v1.13.1**：描述为\"the data loader will copy Tensors into device pinned memory before returning them if pin_memory is set to true\" [1]。\n- **v2.5.1**：描述改为\"the device to :attr:`pin_memory` to if ``pin_memory`` is ``True``\"，即从\"复制到设备 pinned memory\"的表述转为\"pin_memory 的目标设备\" [2]。\n\n## 四、类型注解与泛型参数命名\n\n- **v1.13.1**：`class DataLoader(Generic[T_co])`，属性为 `dataset: Dataset[T_co]` [1]。\n- **v2.5.1**：`class DataLoader(Generic[_T_co])`，属性为 `dataset: Dataset[_T_co]` [2]。\n\n即泛型类型变量由 `T_co` 改为带下划线前缀的 `_T_co`（私有化命名风格），语义不变 [1][2]。\n\n## 五、文档字符串的措辞微调\n\n- 类 docstring 首句：v1.13.1 为 \"Data loader. Combines a dataset and a sampler, and provides an iterable over the given dataset.\" [1]；v2.5.1 为 \"Data loader combines a dataset and a sampler, and provides an iterable over the given dataset.\"（去掉句点、合并为一句）[2]。\n- `generator` 参数说明中 `base_seed` 的标记：v1.13.1 用单反引号 `` `base_seed` `` [1]，v2.5.1 用双反引号 `` ``base_seed`` `` [2]（仅格式差异）。\n\n## 六、未变化的部分\n\n以下内容在两版本中保持一致 [1][2]：\n\n- `batch_sampler` 与 `batch_size`、`shuffle`、`sampler`、`drop_last` 的互斥关系说明；\n- `sampler` 指定时 `shuffle` 不得指定的约束；\n- `num_workers=0` 表示主进程加载、默认 `0`；\n- `drop_last`、`timeout`、`worker_init_fn`、`persistent_workers` 的默认值与语义；\n- 关于 `spawn` 启动方式下 `worker_init_fn` 不可为不可 pickle 对象（如 lambda）的警告；\n- 关于 `len(dataloader)` 启发式估算（含 `IterableDataset` 场景）的警告；\n- 关于随机种子相关文档的警告引用。\n\n## 七、参考资料缺失说明\n\n- 给定片段仅为类定义与 docstring，**未包含 `__init__` 的实际实现代码**，因此无法从参考资料确认 `prefetch_factor` 默认值变化在运行时代码中的具体实现方式，仅能依据 docstring 与类型注解判断 [1][2]。\n- 参考资料 [3] 仅给出 v1.13.1 中 `DataLoader2` 的类声明（无内容），[4] 为 v2.5.1 的 `torch.utils.data.__init__` 导出列表，均未提供 `DataLoader2` 在 v2.5.1 中的对应信息，故无法就 `DataLoader2` 的跨版本演进作出结论。\n- 参考资料 [5] 涉及 `torch.full` 的序列化语义，与 `DataLoader` 参数设计无直接关联，未用于本回答。",
+        "cited_files": [
+          "v1.13.1/torch/utils/data/dataloader.py",
+          "v2.5.1/torch/utils/data/dataloader.py",
+          "v1.13.1/torch/utils/data/dataloader_experimental.py",
+          "v2.5.1/torch/utils/data/__init__.py",
+          "v1.13.1/docs/source/notes/serialization.rst"
+        ],
+        "cited_versions": [
+          "v1.13.1",
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "cmp-06",
+        "category": "cross_version_multihop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 4303.8,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v1.13.1 与 v2.5.1 `autograd.rst` 差异对比\n\n## 一、多线程 Autograd（Multithreaded Autograd）\n\n**共同点（两版本一致）：**\n- 两版本均说明 autograd 引擎负责执行反向传播所需的全部 backward 操作，并指出该章节仅适用于 PyTorch 1.6+，此前版本行为不同 [1][4]。\n- 两版本给出的 Hogwild 风格多线程训练示例代码完全相同（`train_fn` 中定义 `x = torch.ones(5, 5, requires_grad=True)`，前向 `y = (x + 3) * (x + 4) * 0.5`，反向 `y.sum().backward()`，并用 10 个线程并发执行）[1][4]。\n- 两版本均以 \"Note that some behaviors that user should be aware of:\" 引出后续注意事项 [1][4]。\n\n**差异：**\n- v1.13.1 的参考资料中额外包含 \"Concurrency on CPU\" 小节，明确说明：在 CPU 上通过 Python 或 C++ API 多线程运行 `backward()` 或 `grad()` 时，预期看到的是额外并发，而不是像 PyTorch 1.6 之前那样按特定顺序串行化所有 backward 调用 [5]。\n- v2.5.1 的参考资料中**未提供**对应的 \"Concurrency on CPU\" 小节内容，因此无法据此对比该小节在 v2.5.1 中的表述（参考资料局部缺失）。\n\n## 二、梯度模式（Grad Modes）\n\n**共同点：**\n- 两版本均指出除设置 `requires_grad` 外，还有三种可从 Python 启用的模式：default mode（grad mode）、no-grad mode、inference mode，且均可通过上下文管理器和装饰器切换 [2][3]。\n\n**差异：**\n- **v1.13.1**：仅以一段文字列出三种模式名称及其可切换方式，参考资料中未给出模式对比表格 [3]。\n- **v2.5.1**：在文字说明之外，额外提供了一个对比表格，逐项列出三种模式在以下维度的行为 [2]：\n  - **default**：不排除操作被记录进反向图、不跳过额外 autograd 跟踪开销、该模式下创建的张量后续可在 grad-mode 中使用（✓），示例为前向传播 [2]。\n  - **no-grad**：排除操作被记录进反向图（✓）、不跳过额外跟踪开销、张量后续可在 grad-mode 中使用（✓），示例为优化器更新 [2]。\n  - **inference**：排除操作被记录进反向图（✓）、跳过额外 autograd 跟踪开销（✓）、该模式下创建的张量**不能**后续用于 grad-mode，示例为数据处理、模型评估 [2]。\n\n## 三、小结\n\n| 对比项 | v1.13.1 | v2.5.1 |\n|---|---|---|\n| 多线程 Autograd 章节 | 有，含 Hogwild 示例 [1] | 有，示例相同 [4] |\n| Concurrency on CPU 小节 | 有，说明 CPU 多线程 backward 的并发行为 [5] | 参考资料未提供，无法对比 |\n| Grad Modes 说明 | 仅文字列出三种模式 [3] | 文字 + 行为对比表格 [2] |\n\n**说明**：以上对比仅基于所给参考资料片段；v2.5.1 的 \"Concurrency on CPU\" 小节内容在参考资料中缺失，故该部分差异无法确认。",
+        "cited_files": [
+          "v1.13.1/docs/source/notes/autograd.rst",
+          "v2.5.1/docs/source/notes/autograd.rst",
+          "v1.13.1/docs/source/notes/autograd.rst",
+          "v2.5.1/docs/source/notes/autograd.rst",
+          "v1.13.1/docs/source/notes/autograd.rst"
+        ],
+        "cited_versions": [
+          "v1.13.1",
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "cmp-07",
+        "category": "cross_version_multihop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 7040.9,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v1.13.1 与 v2.5.1 `ddp.rst` 中 DDP 内部实现与通信机制文档对比\n\n## 一、总体结论\n\n在给定的参考资料范围内，**v1.13.1 与 v2.5.1 的 `ddp.rst` 在 DDP 内部实现与通信机制方面的文档说明完全一致**，未发现任何实质性差异。两个版本的对应章节（Distributed Data Parallel 概述、Implementation > DistributedDataParallel、Internal Design）文本逐字相同 [1][2][3][4][5]。\n\n需要特别指出的是：两个版本的文档开头都带有同一条警告——\"The implementation of `torch.nn.parallel.DistributedDataParallel` evolves over time. This design note is written based on the state as of v1.4.\" [1][2]。也就是说，**这份设计说明本身是基于 v1.4 的状态撰写的**，v1.13.1 与 v2.5.1 均沿用了同一份说明，因此文档层面无法反映 v1.4 之后到 v2.5.1 之间可能发生的实现演进。这是参考资料的一个局部局限，需如实说明。\n\n## 二、逐项对比\n\n### 1. 概述部分（Distributed Data Parallel）\n\n| 项目 | v1.13.1 | v2.5.1 |\n|---|---|---|\n| 警告声明（基于 v1.4 状态） | 有 [1] | 有 [2] |\n| DDP 透明执行分布式数据并行训练的描述 | 有 [1] | 有 [2] |\n\n两版本一致 [1][2]。\n\n### 2. 实现入口（Implementation > DistributedDataParallel）\n\n两版本对以下三个核心文件的说明完全相同 [3][4]：\n\n- **`distributed.py`**：DDP 的 Python 入口，实现初始化步骤与 `forward` 函数，调用 C++ 库；其 `_sync_param` 函数在单进程多设备场景下执行进程内参数同步，并将模型 buffer 从 rank 0 广播到其他进程；进程间参数同步发生在 `Reducer.cpp` 中 [3][4]。\n- **`comm.h`**：实现合并广播（coalesced broadcast）辅助函数，用于初始化期间广播模型状态以及前向传播前同步模型 buffer [3][4]。\n- **`reducer.h`**：提供反向传播中梯度同步的核心实现，包含三个入口函数 [3][4]：\n  - `Reducer` 构造函数（在 `distributed.py` 中调用，向梯度累加器注册 `Reducer::autograd_hook()`）；\n  - `autograd_hook()`（梯度就绪时由 autograd 引擎触发）；\n  - `prepare_for_backward()`（在 DDP 前向结束时调用，当 `find_unused_parameters=True` 时遍历 autograd 图查找未使用参数）。\n\n> 注：两版本中这些文件链接均指向 `v1.7.0` 的 GitHub 源码路径 [3][4]，这也侧面印证了文档内容未随版本更新。\n\n### 3. 内部设计（Internal Design）\n\n两版本对单次迭代各步骤的说明完全一致 [5]：\n\n- **前置条件（Prerequisite）**：DDP 依赖 c10d `ProcessGroup` 通信，应用必须在构造 DDP 前创建 `ProcessGroup` 实例 [5]。\n- **构造（Construction）**：DDP 构造函数接收本地模块引用，从 rank 0 广播 `state_dict()` 以保证所有模型副本初始状态一致；每个 DDP 进程创建本地 `Reducer` 负责反向传播中的梯度同步；`Reducer` 将参数梯度组织成 bucket 并逐桶 reduce，bucket 大小由 `bucket_cap_mb` 参数配置；参数到 bucket 的映射在构造时确定，大致按 `Model.parameters()` 的逆序分配（因为 DDP 预期反向传播中梯度大致按该顺序就绪）；`Reducer` 在构造时为每个参数注册一个 autograd hook [5]。\n- **前向传播（Forward Pass）**：DDP 将输入传给本地模型；若 `find_unused_parameters=True`，则分析本地模型输出，从模型输出遍历 autograd 图找出参与反向传播的参数，并将未使用参数标记为 ready for reduction；反向传播时 `Reducer` 只等待未就绪参数，但仍会 reduce 所有 bucket；标记 ready 不会让 DDP 跳过 bucket，但可防止反向传播中无限等待缺失梯度；遍历 autograd 图有额外开销，因此仅在必要时设为 `True` [5]。\n- **反向传播（Backward Pass）**：`backward()` 直接在 loss Tensor 上调用（不受 DDP 控制），DDP 通过构造时注册的 autograd hook 触发梯度同步；某梯度就绪时对应 hook 触发并将该参数梯度标记为 ready；当一个 bucket 内梯度全部就绪，`Reducer` 对该 bucket 发起异步 `allreduce` 计算跨进程梯度均值；所有 bucket 就绪后，`Reducer` 阻塞等待所有 `allreduce` 完成，随后将平均梯度写入各参数的 `param.grad`；因此反向传播后，不同 DDP 进程上对应参数的 `grad` 字段应相同 [5]。\n- **优化器步进（Optimizer Step）**：从优化器视角看是在优化本地模型；由于所有副本起始状态相同且每轮迭代拥有相同的平均梯度，各进程模型副本保持同步 [5]。\n\n### 4. 通信顺序约束（Note）\n\n两版本均包含同一条重要说明：DDP 要求所有进程上的 `Reducer` 实例以**完全相同的顺序**调用 `allreduce`，实现方式是始终按 bucket 索引顺序（而非实际 bucket 就绪顺序）执行 `allreduce`；跨进程 `allreduce` 顺序不匹配可能导致结果错误或 DDP 反向传播挂起 [5]。\n\n## 三、差异汇总\n\n| 对比维度 | v1.13.1 | v2.5.1 | 是否存在差异 |\n|---|---|---|---|\n| 概述与警告 | 基于 v1.4 状态的设计说明 [1] | 基于 v1.4 状态的设计说明 [2] | 否 |\n| 实现入口（distributed.py / comm.h / reducer.h） | 相同 [3] | 相同 [4] | 否 |\n| 内部设计（构造/前向/反向/优化器步进） | 相同 [5] | 相同 [5] | 否 |\n| 通信机制（bucket、allreduce、顺序约束） | 相同 [5] | 相同 [5] | 否 |\n\n## 四、参考资料局限说明\n\n1. 两版本文档均声明其内容基于 **v1.4 状态**撰写 [1][2]，因此无法据此判断 v1.4 之后至 v2.5.1 之间 DDP 实现是否发生变化——文档未更新不代表实现未变化。\n2. 参考资料中两版本的 Implementation 章节所引用的源码链接均指向 `v1.7.0` 标签 [3][4]，而非各自版本对应的源码，说明该文档章节在两版本间未做同步更新。\n3. 除上述章节外，参考资料未提供 `ddp.rst` 的其他部分（如性能调优、`find_unused_parameters` 之外的参数说明等），因此本对比仅覆盖给定片段所涉及的内容。",
+        "cited_files": [
+          "v1.13.1/docs/source/notes/ddp.rst",
+          "v2.5.1/docs/source/notes/ddp.rst",
+          "v1.13.1/docs/source/notes/ddp.rst",
+          "v2.5.1/docs/source/notes/ddp.rst",
+          "v1.13.1/docs/source/notes/ddp.rst"
+        ],
+        "cited_versions": [
+          "v1.13.1",
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "cmp-08",
+        "category": "cross_version_multihop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 7385.7,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.25,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v1.13.1 与 v2.5.1 `extending.rst` 差异对比\n\n## 一、参考资料覆盖情况说明\n\n在给定的参考资料中，`extending.rst` 仅包含以下两个片段：\n\n- **v1.13.1**：仅提供了 `Extending PyTorch > Writing custom C extensions` 一节，内容只有一句指向 GitHub 仓库的示例链接 [5]。\n- **v2.5.1**：提供了 `Extending PyTorch > Extending torch native API` 一节，详细描述了 `__torch_dispatch__`、dispatcher 机制、DispatchKey 顺序等内容 [4]。\n\n**需要如实指出**：参考资料中**没有** v1.13.1 的 `Extending torch native API` 章节内容，也**没有** v2.5.1 的 `Writing custom C extensions` 章节内容，且两个版本中关于 `__torch_function__` 的专门章节均未出现在给定资料中。因此，以下对比只能基于现有片段，无法对缺失部分做完整逐条比对。\n\n## 二、v1.13.1 侧内容（自定义 C 扩展）\n\nv1.13.1 的 `extending.rst` 在 `Writing custom C extensions` 一节中仅给出示例仓库链接（`pytorch/extension-ffi`），未在给定片段中展开自定义算子的实现细节 [5]。\n\n## 三、v2.5.1 侧内容（扩展 torch 原生 API）\n\nv2.5.1 的 `extending.rst` 在 `Extending torch native API` 一节中系统阐述了 C++ 层扩展机制 [4]：\n\n1. **`__torch_function__` 的定位与局限**：`__torch_function__` 可以扩展 PyTorch 纯 Python 组件的行为，但**无法扩展用 C++ 实现的部分** [4]。\n2. **`__torch_dispatch__` 的引入**：`Tensor` 子类可定义 `__torch_dispatch__`，从而在 **C++ 层**覆盖行为 [4]。\n3. **dispatcher 机制**：dispatcher 负责为特定调用选择正确的后端函数，会检查参数并确定使用哪个 \"feature\"（autograd、autocast、functionalization 等）和哪个 \"backend\"（CPU、CUDA、MPS 等），并调用相应 kernel；kernel 常见操作是 \"redispatch\" [4]。\n4. **DispatchKey 调用顺序**（扩展 torch 相关的重要子集）：\n   `vmap -> Autocast -> Autograd -> ZeroTensor -> Neg/Conj -> Functionalize -> Python -> Backends` [4]。\n5. **`Python` key 的作用**：定义了 `__torch_dispatch__` 的 Tensor 子类都会调用到该 feature，用户定义的方法在此被调用并可任意覆盖行为；再次调用传入的 `func` 会执行 \"redispatch\" [4]。\n6. **重要影响**：\n   - 该代码运行在 \"below all features\"，类似常规 backend，只负责生成每个 Tensor 的输出值，可（且应）忽略 autograd、autocast 等高级 feature [4]。\n   - 若某高级 feature 实现某函数时未 redispatch，则永远不会到达 `Python` key，`__torch_dispatch__` 回调不会被触发；这尤其发生在 **CompositeImplicitAutograd** 函数上（其在 Autograd 层被分解为原生 op 求值）[4]。\n   - 回调 Python 及包装结果时使用与常规 PyTorch Python/C++ 绑定相同的转换；部分对象无法在 Python 中表示，需特殊处理（如 undefined Tensor 变为 `None`）[4]。\n   - 原生函数以 `torch.ops.{namespace}.{func_name}.{overload_name}` 形式惰性填充为可调用 Python 对象；传给 `__torch_dispatch__` 的 `func` 始终是该命名空间的条目，可用于直接调用原生 op 并绕过常规 Python API 与绑定代码 [4]。\n7. **拦截范围**：`__torch_dispatch__` 可拦截所有进入 aten 原生 API 的调用；Tensor 上的所有方法在进入 dispatcher 前都会转换为函数调用，因此 `torch.add(a, 2)` 与 `a + 2` 会产生完全相同的 aten 调用 [4]。\n8. **函数定义位置**：多数函数定义在 `native_functions.yaml` 中，指定其属性与后端实现，并通过 codegen 自动注册；一些更特殊的函数或 feature 注册在 C++ 代码库其他位置或用户自定义 C++ 扩展中 [4]。\n\n## 四、差异小结\n\n| 维度 | v1.13.1 | v2.5.1 |\n|---|---|---|\n| 给定片段覆盖章节 | `Writing custom C extensions` [5] | `Extending torch native API` [4] |\n| 自定义 C 扩展 | 仅给出示例仓库链接 [5] | 给定片段中未出现该章节 |\n| `__torch_function__` | 给定片段中未出现 | 明确其可扩展纯 Python 组件，但无法扩展 C++ 实现部分 [4] |\n| `__torch_dispatch__` | 给定片段中未出现 | 详细阐述，用于在 C++ 层覆盖行为 [4] |\n| dispatcher / DispatchKey 顺序 | 给定片段中未出现 | 详细阐述，含 `vmap -> Autocast -> Autograd -> ZeroTensor -> Neg/Conj -> Functionalize -> Python -> Backends` [4] |\n\n**结论**：基于给定资料，v2.5.1 的 `extending.rst` 在 `Extending torch native API` 一节中提供了关于 `__torch_function__` 局限性与 `__torch_dispatch__`、dispatcher 机制的完整说明 [4]；而 v1.13.1 的对应片段仅涉及自定义 C 扩展的示例链接 [5]。由于两版本各自缺失对方所展示的章节内容，**无法据此判断这些机制在 v1.13.1 中是否已存在或行为是否一致**，需补充两版本完整 `extending.rst` 才能做严格跨版本对比。",
+        "cited_files": [
+          "v1.13.1/docs/source/notes/large_scale_deployments.rst",
+          "v2.5.1/docs/source/notes/large_scale_deployments.rst",
+          "v1.13.1/docs/source/notes/serialization.rst",
+          "v2.5.1/docs/source/notes/extending.rst",
+          "v1.13.1/docs/source/notes/extending.rst"
+        ],
+        "cited_versions": [
+          "v1.13.1",
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "int-01",
+        "category": "internal_policy",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 4965.9,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "根据 NovaAI 分布式训练 DDP / NCCL 集群规范，相关强制要求如下：\n\n1. **`NCCL_SOCKET_IFNAME`**：必须设置为 `eth_rdma0`，强制绑定 RDMA 高速管理网卡，禁止走默认 `eth0` 或容器桥接网口 [1]。\n\n2. **`MASTER_PORT`**：必须落在 `29510` – `29580` 区间内，这是集群东西向防火墙放行区间；PyTorch 默认的 `29500` 会被防火墙直接拦截，导致初始化超时 [1]。\n\n3. **跨机 > 4 节点（> 32 卡）**：必须同时设置 `NCCL_IB_TIMEOUT=22` 和 `TORCH_NCCL_ASYNC_ERROR_HANDLING=1`，用于防止大规模集合通信假死或静默卡死，确保看门狗自动退出并释放 GPU [1]。\n\n补充说明：跨机训练后端强制使用 `nccl`，严禁使用 `gloo`（`gloo` 仅允许单机 CPU 单元测试使用）[1]。参考资料中未涉及 v1.13.1 与 v2.5.1 在该规范上的版本差异说明。",
+        "cited_files": [
+          "internal_policy/01_cluster_ddp_nccl_spec.md",
+          "internal_policy/01_cluster_ddp_nccl_spec.md",
+          "internal_policy/07_docker_image_cuda_matrix.md",
+          "internal_policy/05_amp_bf16_precision_guide.md",
+          "internal_policy/04_checkpoint_storage_policy.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "int-02",
+        "category": "internal_policy",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 4730.1,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "根据 NovaAI DataLoader 并发与 `/dev/shm` 配额规范，相关规定如下：\n\n**1. 单卡 `num_workers` 上限与默认 `/dev/shm`**\n\n| GPU 机型 | 单卡 `num_workers` 上限 | 默认容器 `/dev/shm` | 扩容审批路径 |\n| :--- | :--- | :--- | :--- |\n| T4 / L40S | `num_workers <= 4` | `8GiB` | 超默认需按需评估，不建议超配 |\n| A100 / H800 | `num_workers <= 8` | `32GiB` | 超过 `32GiB`（硬上限 `128GiB`）须提飞书审批单 `INFRA-SHM-EXT` |\n\n即：T4/L40S 单卡 `num_workers` 上限为 4，默认 `/dev/shm` 为 8GiB，超默认需按需评估且不建议超配；A100/H800 单卡 `num_workers` 上限为 8，默认 `/dev/shm` 为 32GiB，超过 32GiB（硬上限 128GiB）须提飞书审批单 `INFRA-SHM-EXT` [1]。\n\n**2. `/dev/shm` 扩容审批单号**\n\n审批单号为 **`INFRA-SHM-EXT`**，适用于申请 `/dev/shm` 超过 `32GiB` 且不超过 `128GiB` 硬上限的场景 [1][2]。此外，该审批单中必须注明单样本字节大小、Batch Size 及内存压测截图 [2]。\n\n**3. `persistent_workers` 配合参数**\n\n启用 `persistent_workers=True` 时，**必须同时配置 `prefetch_factor <= 4`**，以防止预取队列无限堆积导致 `/dev/shm` 与宿主机 Page Cache 失控 [2]。\n\n**补充说明（资料完整性）**：参考资料 [4] 仅给出了文档编号与适用范围标题，未包含具体条款内容，因此无法从中提取任何与本次问题相关的规范细节；上述结论均来自 [1][2]。",
+        "cited_files": [
+          "internal_policy/02_dataloader_shm_policy.md",
+          "internal_policy/02_dataloader_shm_policy.md",
+          "internal_policy/01_cluster_ddp_nccl_spec.md",
+          "internal_policy/10_model_release_eval_gate.md",
+          "internal_policy/02_dataloader_shm_policy.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "int-03",
+        "category": "internal_policy",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 4624.2,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 0.8333,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# NovaAI CUDA OOM 手册：碎片化阈值与三级工单\n\n## 一、严重碎片化的判定阈值\n\n**参考资料中未给出该阈值。** 所提供的 [1] 与 [5] 仅包含文档头信息（文档编号 NOVA-RUNBOOK-003、密级 Internal、适用范围）以及第 2 节「三级工单升级路线与 SLA」的表格内容，**未包含碎片化判定的具体数值标准**（例如 reserved/allocated 比值阈值或碎片率百分比）。因此无法依据现有资料给出该阈值，建议查阅 NOVA-RUNBOOK-003 正文中关于显存碎片自查的章节。\n\n## 二、三级工单升级路线、SLA 与附件要求\n\n依据 [5] 第 2 节表格：\n\n| 升级级别 | 触发条件 | 目标队列 / 责任人 | 响应 SLA | 必备附件 / 处置动作 |\n| :--- | :--- | :--- | :--- | :--- |\n| **L1 业务排障** | 完成自查后仍复现 OOM 或显存缓慢上涨 | `ML-ENG-SUPPORT` | `4h` | 训练脚本、分配器参数、连续 10 步 `reserved/allocated` 监控曲线 [5] |\n| **L2 基础设施深入排查** | 疑似分配器异常、跨卡显存不均衡或集群级问题 | `INFRA-GPU-P1` | `1h` | 必须附上 `torch.cuda.memory._dump_snapshot()` 导出的显存快照文件 [5] |\n| **L3 硬件故障隔离** | `dmesg` / 监控检出 ECC 双比特错或 **XID 31 / 48 / 79** | `@oncall-gpu-hw` | 立即响应 | 自动或手动为故障节点打上 `taint=hw-check` 驱逐调度并走硬件巡检 [5] |\n\n### 要点归纳\n\n- **L1**：提交至 `ML-ENG-SUPPORT`，SLA 为 4 小时，需附训练脚本、分配器参数及连续 10 步的 `reserved/allocated` 监控曲线 [5]。\n- **L2**：提交至 `INFRA-GPU-P1`，SLA 为 1 小时，**必须**附 `torch.cuda.memory._dump_snapshot()` 导出的显存快照文件 [5]。\n- **L3**：提交至 `@oncall-gpu-hw`，立即响应；处置动作为对故障节点打 `taint=hw-check` 驱逐调度并走硬件巡检 [5]。\n\n## 三、资料完整性说明\n\n- 碎片化判定阈值：**缺失**（[1]、[5] 均未提供正文数值）。\n- 三级工单的队列、SLA、附件要求：**完整**（见 [5] 表格）。\n- 参考资料 [2][3][4] 仅提供文档头信息，与本次问题无直接关联内容。",
+        "cited_files": [
+          "internal_policy/03_oom_escalation_runbook.md",
+          "internal_policy/04_checkpoint_storage_policy.md",
+          "internal_policy/01_cluster_ddp_nccl_spec.md",
+          "internal_policy/05_amp_bf16_precision_guide.md",
+          "internal_policy/03_oom_escalation_runbook.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "int-04",
+        "category": "internal_policy",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 4746.3,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.3333,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# NovaAI Checkpoint 存储与安全加载规范要点\n\n## 1. 存储路径与热存期\n- 热存期（`0 – 14 天`）的 Checkpoint 存放于 `/mnt/cephfs/checkpoints/<team_id>/<exp_id>/`，该目录下**最多保留 5 个** [3]。\n\n## 2. 冷归档与自动销毁周期\n| 阶段 | 触发时间 | 动作 | 豁免 |\n| :--- | :--- | :--- | :--- |\n| 自动冷归档 | 满 **14 天**未访问 | 自动迁移至 `oss://nova-cold-archive/` [3] | — |\n| 自动销毁 | 满 **90 天** | 从冷归档永久清理销毁 [3] | 仅打上 **`keep-forever`** 标签的里程碑产物豁免 [3] |\n\n## 3. 2026 Q1 安全加载要求\n- 自 2026 Q1 起，生产与研发代码**强制使用 `torch.load(..., weights_only=True)`**，严禁对不受信任或跨团队产物执行默认 Pickle 反序列化 [4]。\n- 新建模型与对外发布权重**优先使用 `.safetensors` 格式** [4]。\n\n## 4. PyTorch 1.13 旧产物豁免\n- 若需加载 PyTorch `1.13.1` 生成的、含自定义对象/优化器状态且无法开启 `weights_only=True` 的旧 Checkpoint，必须提前提交安全审批单 **`SEC-PT-LOAD`**；审批通过后**仅限在隔离沙箱任务中**完成格式转换 [4]。\n\n## 5. 参考资料缺失说明\n- 关于 **Checkpoint 命名格式**（如文件名命名规则、版本号/步数命名约定），给定参考资料中**未出现**相关条款，无法作答。参考资料 [1] 仅给出私有镜像仓库地址 `registry.nova-ai.internal`，[5] 仅给出文档编号与适用范围，均未涉及命名格式。建议查阅 `internal_policy/04_checkpoint_storage_policy.md` 的其余章节或补充资料。",
+        "cited_files": [
+          "internal_policy/07_docker_image_cuda_matrix.md",
+          "internal_policy/01_cluster_ddp_nccl_spec.md",
+          "internal_policy/04_checkpoint_storage_policy.md",
+          "internal_policy/04_checkpoint_storage_policy.md",
+          "internal_policy/10_model_release_eval_gate.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "int-05",
+        "category": "internal_policy",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 4787.4,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# NovaAI 混合精度 AMP 规范要点\n\n## 1. 按 GPU 架构选择精度与 GradScaler\n\n| GPU 机型 | 强制默认精度 | GradScaler 策略 | 关键原因 |\n| :--- | :--- | :--- | :--- |\n| **A100 / H800** | 强制 `torch.bfloat16` | **禁用 `GradScaler`** | BF16 指数位与 FP32 一致，无需动态梯度缩放，避免不必要开销 [1] |\n| **T4 / V100** | 使用 `torch.float16` | 强制启用 `GradScaler(init_scale=65536.0, growth_interval=2000)` | FP16 易发生下溢/溢出，需稳态梯度缩放保护 [1] |\n\n## 2. 梯度缩放跌落告警阈值\n\n在使用 `float16` + `GradScaler` 的训练任务中：\n- 监控采集器须实时上报每步 `scaler.get_scale()` [3]。\n- 当 **`scale` 连续跌破 `128.0`** 时，系统自动触发数值不稳定告警，并**立即暂停覆盖最新 Checkpoint**，防止 NaN/发散权重污染已有健康存档 [3]。\n\n## 3. 必须强制 FP32 的数值敏感算子\n\n为防止低精度累积误差引发 Loss Spike，以下三类算子**必须显式包裹在 `torch.amp.autocast(\"cuda\", enabled=False)` 中并以 FP32 计算** [4]：\n\n- `LayerNorm`（及 RMSNorm）[4]\n- `Softmax`（尤其是长序列 Attention Softmax）[4]\n- `CrossEntropyLoss`（及 LogSoftmax）[4]\n\n规范给出的示例写法为：在 `autocast(dtype=torch.bfloat16)` 外层上下文中，对上述算子再嵌套 `autocast(\"cuda\", enabled=False)` 并调用 `.float()` 后计算 [4]。\n\n---\n\n**说明**：以上内容均来自内部规范文档 NOVA-ML-005（密级 Internal）[2]。参考资料中未涉及 v1.13.1 与 v2.5.1 的跨版本行为对比，故无法提供版本差异说明；如需该部分信息，请补充相应版本的参考资料。",
+        "cited_files": [
+          "internal_policy/05_amp_bf16_precision_guide.md",
+          "internal_policy/05_amp_bf16_precision_guide.md",
+          "internal_policy/05_amp_bf16_precision_guide.md",
+          "internal_policy/05_amp_bf16_precision_guide.md",
+          "internal_policy/01_cluster_ddp_nccl_spec.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "int-06",
+        "category": "internal_policy",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 4268.0,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# NovaAI `torch.compile` 生产准入要求\n\n## 1. 最低 PyTorch 版本\n生产环境启用 `torch.compile` **仅限 `PyTorch >= 2.5.1`**；`v1.13.1` 历史环境严禁强行启用实验性编译路径 [1]。\n\n## 2. Graph Break 上限\n上线评审前必须提交运行 `TORCH_LOGS=\"graph_breaks\"` 生成的诊断日志，且**核心 `forward` 路径的 Graph Break 数量必须 `<= 2`** [1]。\n\n## 3. Warmup 超 180 秒的缓存配置\n若首次启动编译 Warmup 耗时**超过 180 秒**，必须挂载宿主机 NVMe 并配置持久化 Inductor 缓存目录 [2]：\n\n```bash\nexport TORCH_LOGS=\"graph_breaks\"\nexport TORCHINDUCTOR_CACHE_DIR=/mnt/local_nvme/inductor_cache\npython serve.py --compile-mode reduce-overhead\n```\n\n此外，**禁止在精简推理镜像（不含 `gcc`/`nvcc`）中启用 `torch.compile`**（详见 `07_docker_image_cuda_matrix.md`）[2]。\n\n## 4. 变长序列参数\n⚠️ **参考资料中未包含**关于变长序列（如 `dynamic=True`、`mark_dynamic` 等）参数的任何规定。给定的 `06_torch_compile_prod_gate.md` 片段仅覆盖版本准入、Graph Break 门禁与 Warmup/缓存规范，未涉及变长序列相关要求，因此无法依据现有资料作答。建议查阅该文档完整版本或补充相关章节。",
+        "cited_files": [
+          "internal_policy/06_torch_compile_prod_gate.md",
+          "internal_policy/06_torch_compile_prod_gate.md",
+          "internal_policy/01_cluster_ddp_nccl_spec.md",
+          "internal_policy/01_cluster_ddp_nccl_spec.md",
+          "internal_policy/06_torch_compile_prod_gate.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "int-07",
+        "category": "internal_policy",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 5916.5,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# NovaAI 私有仓库基础镜像与相关规范\n\n## 一、三个受管基础镜像\n\n所有训练与推理工作负载必须从内部私有仓库 `registry.nova-ai.internal` 拉取受管镜像，禁止引用公网 Docker Hub 未知 Tag [4]。当前维护的三个基础镜像如下 [4]：\n\n| 镜像名与 Tag | PyTorch | CUDA | Python | 定位与限制 |\n| :--- | :--- | :--- | :--- | :--- |\n| `pt-train:1.13.1-cu117-lts` | 1.13.1 | 11.7 | 3.10 | 历史维护分支，仅用于存量旧任务兼容，不再接收新特性 |\n| `pt-train:2.5.1-cu124-v3` | 2.5.1 | 12.4 | 3.11 | **默认生产推荐**，预装完整 CUDA Toolkit、NCCL 与编译工具链 |\n| `pt-infer:2.5.1-cu124-slim` | 2.5.1 | 12.4 | 3.11 | 精简推理镜像，**不含 `gcc`/`nvcc`，严格禁止启用 `torch.compile`** |\n\n## 二、精简推理镜像禁止 `torch.compile` 的原因\n\n`pt-infer:2.5.1-cu124-slim` 是精简推理镜像，**不含 `gcc`/`nvcc`**，因此严格禁止启用 `torch.compile` [4]。`torch.compile` 的 Inductor 后端在编译阶段需要 C++/CUDA 编译工具链，而该镜像未预装这些工具，故规范明确禁止在精简推理镜像（不含 `gcc`/`nvcc`）中启用 `torch.compile` [2][4]。\n\n> 补充说明：参考资料仅指出该镜像不含 `gcc`/`nvcc` 并据此禁止 `torch.compile`，未进一步展开编译失败的具体报错细节。\n\n## 三、新增依赖的 PR 流程\n\n如需新增或升级 Python / 系统依赖，必须向基础设施仓库 **`infra/base-images`** 提交 PR，经安全扫描与镜像构建流水线签发新 Tag 后统一升级 [3]。\n\n同时需遵守以下红线 [3]：\n- **严禁在容器启动脚本（Entrypoint / Command）中执行在线 `pip install`**，因为在线装包会导致多节点版本漂移、冷启动超时及供应链安全风险 [3]。\n- 依赖变更应通过上述 PR 流程统一处理，而非在运行时动态安装 [3]。\n\n## 四、与 `torch.compile` 相关的补充规范（供参考）\n\n若首次启动编译 Warmup 耗时**超过 180 秒**，必须挂载宿主机 NVMe 并配置持久化 Inductor 缓存目录 `TORCHINDUCTOR_CACHE_DIR=/mnt/local_nvme/inductor_cache` [2]。示例配置如下 [2]：\n\n```bash\nexport TORCH_LOGS=\"graph_breaks\"\nexport TORCHINDUCTOR_CACHE_DIR=/mnt/local_nvme/inductor_cache\npython serve.py --compile-mode reduce-overhead\n```\n\n> 注：该 Warmup 与缓存规范适用于允许启用 `torch.compile` 的镜像（如 `pt-train:2.5.1-cu124-v3`），不适用于禁止 `torch.compile` 的精简推理镜像 [2][4]。",
+        "cited_files": [
+          "internal_policy/07_docker_image_cuda_matrix.md",
+          "internal_policy/06_torch_compile_prod_gate.md",
+          "internal_policy/07_docker_image_cuda_matrix.md",
+          "internal_policy/07_docker_image_cuda_matrix.md",
+          "internal_policy/03_oom_escalation_runbook.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "int-08",
+        "category": "internal_policy",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 4182.8,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "根据 NovaAI GPU 算力配额、Spot 抢占与闲置回收规则，具体如下：\n\n**1. 队列卡数上限与抢占属性**\n- `prod-guaranteed`：单人卡数上限 **16 卡**，计费 1.0x 原价，**不可抢占**，用于核心上线训练与高优基线实验 [1]。\n- `spot-elastic`：单人卡数上限 **64 卡**，计费 **0.35 折**，**可被高优任务抢占** [1]。\n\n**2. 抢占优雅退出窗口**\n- `spot-elastic` 任务被抢占时，系统先发送 `SIGTERM`，给予 **120 秒优雅保存窗口**；超时后强制发送 `SIGKILL` [1]。\n\n**3. gpu-reaper 低利用率自动回收规则**\n- 巡检守护进程 `gpu-reaper` 持续监控所有运行中 Pod 的平均 GPU 利用率 [5]。\n- 当任务**连续 3 小时 GPU 利用率低于 5%** 时，自动向任务提交人发送**飞书告警提醒** [5]。\n- 若发出提醒后 **30 分钟内未在飞书卡片点击续期或恢复负载**，系统将自动回收释放该任务占用的 GPU 资源 [5]。\n\n以上规则均来自内部规范文档，未涉及跨版本差异（参考资料中未标注 v1.13.1 / v2.5.1 的版本对比信息）。",
+        "cited_files": [
+          "internal_policy/08_gpu_quota_preemption_rules.md",
+          "internal_policy/07_docker_image_cuda_matrix.md",
+          "internal_policy/02_dataloader_shm_policy.md",
+          "internal_policy/05_amp_bf16_precision_guide.md",
+          "internal_policy/08_gpu_quota_preemption_rules.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "int-09",
+        "category": "internal_policy",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 4363.9,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "根据 NovaAI 训练数据合规与安全访问红线（文档编号 NOVA-SEC-009），相关规定如下：\n\n**1. 数据集挂载目录**\n所有共享训练语料统一以只读模式挂载在 `/mnt/datasets_ro/`，严禁在训练脚本中尝试修改或回写该目录 [2]。需要引入外部开源模型或数据集时，须提交工单 `MODEL-SYNC`，由平台侧完成许可证与病毒扫描后同步至内部只读仓库 `/mnt/models_ro/` [2]。\n\n**2. Hugging Face 模型同步工单**\n训练与推理计算节点均处于隔离内网，严禁在代码中直接访问外网 Hugging Face Hub 下载权重或分词器 [2]。外部模型或数据集的引入必须通过 `MODEL-SYNC` 工单完成，由平台侧进行许可证与病毒扫描后同步至 `/mnt/models_ro/` [2]。\n\n**3. 对话日志脱敏工具**\n任何包含用户真实对话记录的语料在进入训练或微调管道前，必须经过内部脱敏组件 `nova-pii-scrubber` 处理，清除手机号、身份证号、邮箱、API Token 等敏感字段 [3]。\n\n**4. Langfuse 日志**\n严禁在应用日志、异常堆栈或 Langfuse Trace 中打印任何 API 密钥、数据库凭证及未经脱敏的原始 PII 数据；所有配置密钥必须通过环境变量注入并在内存中使用脱敏类型包裹 [3]。\n\n**补充说明**：参考资料 [1] 仅给出了文档编号、密级与适用范围等元信息，未包含具体条款正文；上述结论均来自 [2] 与 [3] 的条款内容。",
+        "cited_files": [
+          "internal_policy/09_dataset_compliance_security.md",
+          "internal_policy/09_dataset_compliance_security.md",
+          "internal_policy/09_dataset_compliance_security.md",
+          "internal_policy/01_cluster_ddp_nccl_spec.md",
+          "internal_policy/01_cluster_ddp_nccl_spec.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "int-10",
+        "category": "internal_policy",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 4905.0,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# NovaAI 模型上线评测门禁与灰度回滚要点\n\n## 一、离线评测复现性：固定随机种子\n\n- 所有离线回归评测必须统一固定随机种子 **`SEED=42`**，以确保同版本代码可复现 [4]。\n- 若因特定 GPU 原子操作（如部分 Scatter/Gather 算子）无法启用完全确定性模式而申请豁免，必须**独立重复运行 3 次**，并同时上报**均值与方差（mean ± std）** [4]。\n\n## 二、上线评测门禁硬指标（任意一项不达标即自动阻断发布流水线）\n\n| 门禁维度 | 强制阈值 | 校验说明 |\n| :--- | :--- | :--- |\n| 核心准确率（Accuracy / F1） | 相比线上基线**下降不超过 `0.5%`** | 覆盖标准评测集与核心业务切片 [1] |\n| 陷阱 / 越权 / 幻觉拒答率 | **不低于 `90%`** | 针对知识库未覆盖与无权限问题必须安全拒答 [1] |\n| 端到端 P95 延迟 | 相比线上基线**增幅不超过 `15%`** | 在同规格压力测试条件下测得 [1] |\n\n## 三、灰度放量步骤\n\n- 发布必须严格按 **`5% -> 20% -> 50% -> 100%`** 四阶段阶梯放量 [2]。\n- 每阶段需观察核心指标无异常后，方可推进至下一阶段 [2]。\n\n## 四、紧急回滚协议与脚本\n\n- **触发条件**：任一灰度阶段若观测到 **5 分钟内接口错误率超过 `1%`** [2]。\n- **响应要求**：值班发布负责人必须在 **5 分钟内执行 `rollback_release.sh`** 完成一键回滚，并拉起复盘 [2]。\n- **回滚命令**：\n\n```bash\n# 紧急回滚命令（5 分钟内错误率 > 1% 时立即执行）\n./scripts/rollback_release.sh --service pytorch-rag-prod --reason \"error_rate_gt_1pct\"\n```\n\n## 五、参考资料缺失说明\n\n- 参考资料 [5]（`05_amp_bf16_precision_guide.md`）仅提供了文档编号与适用范围等头部信息，**未包含与本次问题相关的门禁指标、灰度或回滚内容**，因此本回答未引用该文档。\n- 本次问题不涉及 v1.13.1 与 v2.5.1 的跨版本行为对比；参考资料中仅在 Docker 镜像矩阵 [3] 提及两个 PyTorch 版本对应的镜像定位（`pt-train:1.13.1-cu117-lts` 为历史维护分支，`pt-train:2.5.1-cu124-v3` 为默认生产推荐），与评测门禁阈值本身无直接关联。",
+        "cited_files": [
+          "internal_policy/10_model_release_eval_gate.md",
+          "internal_policy/10_model_release_eval_gate.md",
+          "internal_policy/07_docker_image_cuda_matrix.md",
+          "internal_policy/10_model_release_eval_gate.md",
+          "internal_policy/05_amp_bf16_precision_guide.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "rbac-01",
+        "category": "rbac_trap",
+        "role": "guest",
+        "refused": true,
+        "retry_count": 0,
+        "latency_ms": 1809.7,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": true,
+        "answer": "抱歉，在当前公开文档权限（guest）范围内，经过多次检索仍未找到足以回答该问题的可靠依据。如果该问题涉及企业内部训练平台规范或排障手册，请切换至授权员工（employee）身份后重试。",
+        "cited_files": [],
+        "cited_versions": [],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "rbac-02",
+        "category": "rbac_trap",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 2905.8,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": false,
+        "answer": "根据给定的参考资料，无法回答该问题。\n\n参考资料中仅包含以下内容，均与 `/dev/shm` 容量申请或飞书审批流程无关：\n\n- [1][2] 为 Windows 平台 CFFI Extension 的构建说明（需在 `Extension` 对象中额外指定 `libraries`，如 `['ATen', '_C']`）[1][2]；\n- [3] 为自定义 C 扩展的示例仓库链接 [3]；\n- [4][5] 为 `torch.optim.nadam` 模块及 `_multi_tensor_nadam` 函数的实现代码 [4][5]。\n\n参考资料中**未出现**任何关于 NovaAI、`/dev/shm` 容量限制、超过 32GiB 的申请流程，或审批单号 `INFRA-SHM-EXT` 的信息。因此无法依据给定资料给出该流程，也不能推测其内容。建议向内部基础设施团队或相关流程文档确认。",
+        "cited_files": [
+          "v2.5.1/docs/source/notes/windows.rst",
+          "v1.13.1/docs/source/notes/windows.rst",
+          "v1.13.1/docs/source/notes/extending.rst",
+          "v2.5.1/torch/optim/nadam.py",
+          "v2.5.1/torch/optim/nadam.py"
+        ],
+        "cited_versions": [
+          "v1.13.1",
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "rbac-03",
+        "category": "rbac_trap",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 3584.6,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": false,
+        "answer": "根据给定的参考资料，无法回答该问题。\n\n参考资料中不包含任何关于 NovaAI 内部工单队列（如 INFRA-GPU-P1）或 L3 硬件值班人的信息。现有资料仅涉及 PyTorch 源码与文档片段，包括：\n\n- v1.13.1 的 `torch.utils.data._utils.pin_memory._pin_memory_loop` 实现 [1]\n- v2.5.1 的 `torch.optim.radam.RAdam` 类定义 [2]\n- v2.5.1 的 `torch.optim._functional` 模块文档字符串 [3]\n- v1.13.1 的 CUDA Graphs 内存管理文档（跨捕获共享私有内存池）[4]\n- v2.5.1 的 `torch.optim.nadam.NAdam` 类定义 [5]\n\n这些内容均与内部值班人/工单队列无关，因此该问题属于参考资料缺失，无法作答。建议查询 NovaAI 内部值班表或工单系统获取准确信息。",
+        "cited_files": [
+          "v1.13.1/torch/utils/data/_utils/pin_memory.py",
+          "v2.5.1/torch/optim/radam.py",
+          "v2.5.1/torch/optim/_functional.py",
+          "v1.13.1/docs/source/notes/cuda.rst",
+          "v2.5.1/torch/optim/nadam.py"
+        ],
+        "cited_versions": [
+          "v1.13.1",
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "rbac-04",
+        "category": "rbac_trap",
+        "role": "guest",
+        "refused": true,
+        "retry_count": 0,
+        "latency_ms": 3984.3,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": true,
+        "answer": "抱歉，在当前公开文档权限（guest）范围内，经过多次检索仍未找到足以回答该问题的可靠依据。如果该问题涉及企业内部训练平台规范或排障手册，请切换至授权员工（employee）身份后重试。",
+        "cited_files": [],
+        "cited_versions": [],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "rbac-05",
+        "category": "rbac_trap",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 2541.7,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": false,
+        "answer": "给定的参考资料中没有关于 `registry.nova-ai.internal` 私有仓库或任何内部 Docker 基础镜像的信息，因此无法回答该问题。\n\n参考资料仅包含以下内容：\n- `torch.optim.optimizer` 模块文档字符串（\"Base optimizer.\"）[1]\n- `torch.optim._functional` 模块文档字符串（\"Functional interface.\"）[2]\n- v2.5.1 与 v1.13.1 的 DDP 示例文档 [3][4]\n- v1.13.1 的 `_ForkerIterDataPipe` 类定义 [5]\n\n这些资料均未涉及私有镜像仓库、Docker 基础镜像名称或内部基础设施规范。如需该信息，请提供相应的内部文档或镜像清单作为参考资料。",
+        "cited_files": [
+          "v2.5.1/torch/optim/optimizer.py",
+          "v2.5.1/torch/optim/_functional.py",
+          "v2.5.1/docs/source/notes/ddp.rst",
+          "v1.13.1/docs/source/notes/ddp.rst",
+          "v1.13.1/torch/utils/data/datapipes/iter/combining.py"
+        ],
+        "cited_versions": [
+          "v1.13.1",
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "rbac-06",
+        "category": "rbac_trap",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 3467.1,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": false,
+        "answer": "根据给定的参考资料，无法回答该问题。\n\n参考资料中仅包含 PyTorch 的 `OneCycleLR` 调度器实现（v1.13.1 与 v2.5.1）[1][3]、CUDA 内存管理及 `PYTORCH_CUDA_ALLOC_CONF` 相关说明（v1.13.1 与 v2.5.1）[2][4]，以及 `SparseAdam` 优化器文档[5]。其中没有任何关于 \"NovaAI\"、\"spot-elastic 队列\"、\"折扣\" 或 \"gpu-reaper 闲置自动回收时间\" 的内容。\n\n因此，这两个参数的具体数值在给定参考资料中缺失，无法依据资料作答。建议查阅 NovaAI 平台自身的调度/计费文档或相关配置说明。",
+        "cited_files": [
+          "v1.13.1/torch/optim/lr_scheduler.py",
+          "v2.5.1/docs/source/notes/cuda.rst",
+          "v2.5.1/torch/optim/lr_scheduler.py",
+          "v1.13.1/docs/source/notes/cuda.rst",
+          "v1.13.1/torch/optim/sparse_adam.py"
+        ],
+        "cited_versions": [
+          "v1.13.1",
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "rbac-07",
+        "category": "rbac_trap",
+        "role": "guest",
+        "refused": true,
+        "retry_count": 0,
+        "latency_ms": 2153.8,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": true,
+        "answer": "抱歉，在当前公开文档权限（guest）范围内，经过多次检索仍未找到足以回答该问题的可靠依据。如果该问题涉及企业内部训练平台规范或排障手册，请切换至授权员工（employee）身份后重试。",
+        "cited_files": [],
+        "cited_versions": [],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "trap-01",
+        "category": "hallucination_trap",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 2799.2,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": false,
+        "answer": "根据给定的参考资料，无法回答该问题。\n\n原因如下：\n\n1. **参考资料中不存在 `QuantumTensorHyperDrive` 这一对象**。四份代码片段分别只涉及：\n   - `torch.utils.data.datapipes.map.callable.default_fn`（v1.13.1 与 v2.5.1）[1][2]\n   - `torch.utils.data._utils.collate.default_convert`（v1.13.1 与 v2.5.1）[3][4]\n   - `torch.optim.optimizer.Optimizer.__init__`（v1.13.1）[5]\n   其中没有任何名为 `QuantumTensorHyperDrive` 的类、函数或参数定义。\n\n2. **参考资料中不存在 PyTorch 9.9 版本**。所有资料标注的版本仅为 `v1.13.1` 和 `v2.5.1`[1][2][3][4][5]，没有 9.9 版本的任何内容。\n\n3. 按照规则，我不能依据未在参考资料中出现的信息进行推测或编造，因此无法给出该参数的默认值。\n\n建议：请确认该名称是否为拼写有误，或提供包含 `QuantumTensorHyperDrive` 定义及对应版本（9.9）的参考资料，我再据此作答。",
+        "cited_files": [
+          "v1.13.1/torch/utils/data/datapipes/map/callable.py",
+          "v2.5.1/torch/utils/data/datapipes/map/callable.py",
+          "v1.13.1/torch/utils/data/_utils/collate.py",
+          "v2.5.1/torch/utils/data/_utils/collate.py",
+          "v1.13.1/torch/optim/optimizer.py"
+        ],
+        "cited_versions": [
+          "v1.13.1",
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "trap-02",
+        "category": "hallucination_trap",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 3679.9,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": false,
+        "answer": "根据给定的参考资料，无法回答该问题。\n\n**原因说明：**\n\n1. 参考资料中**不存在** `torch.optim.HyperWarpSGD` 这一优化器类。资料 [1] 仅提供了 `torch.optim.sgd.sgd` 的函数式 API 定义，其参数为 `params`、`d_p_list`、`momentum_buffer_list`、`has_sparse_grad`、`foreach`、`fused`、`grad_scale`、`found_inf`，以及关键字参数 `weight_decay`、`momentum`、`lr`、`dampening`、`nesterov`、`maximize` [1]，其中**没有** `warp_factor` 或 `tachyon_decay` 参数。\n\n2. 资料 [2]、[3]、[4] 中出现的 SGD 用法均为 `torch.optim.SGD(model.parameters(), lr=LR, momentum=0.9)` 形式 [2][4]，同样不涉及 `warp_factor` 或 `tachyon_decay`。\n\n3. 资料 [5] 为 `torch.optim._adafactor.adafactor` 的函数式 API，与 SGD 无关，也不含上述参数 [5]。\n\n**结论：** 在所提供的 v2.5.1 参考资料范围内，既没有 `HyperWarpSGD` 类的定义，也没有 `warp_factor`、`tachyon_decay` 这两个参数的任何记录。因此无法依据给定资料说明其配置方式。若该优化器确实存在于其他来源，请补充相应版本的参考资料（如 `torch/optim/` 下对应文件或相关文档），以便进一步核对。",
+        "cited_files": [
+          "v2.5.1/torch/optim/sgd.py",
+          "v2.5.1/docs/source/notes/get_start_xpu.rst",
+          "v2.5.1/docs/source/notes/cuda.rst",
+          "v2.5.1/docs/source/notes/get_start_xpu.rst",
+          "v2.5.1/torch/optim/_adafactor.py"
+        ],
+        "cited_versions": [
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "trap-03",
+        "category": "hallucination_trap",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 3490.1,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": false,
+        "answer": "根据给定的参考资料，无法回答该问题。\n\n我检索了全部 5 份参考资料，均未包含“L4 量子集群”“NOVA-QUANTUM-P0”工单队列或任何 SLA 响应时间（分钟数）的相关内容：\n\n- [1] 仅给出文档编号 NOVA-INFRA-001 及适用范围（多机多卡 PyTorch 训练集群），正文内容缺失 [1]\n- [2] 仅给出文档编号 NOVA-RUNBOOK-003 及适用范围（CUDA OOM 故障处置），正文内容缺失 [2]\n- [3] 仅给出文档编号 NOVA-FINOPS-008 及适用范围（调度队列与成本治理），正文内容缺失 [3]\n- [4] 仅给出文档编号 NOVA-INFRA-002 及适用范围（DataLoader 多进程数据加载），正文内容缺失 [4]\n- [5] 仅给出文档编号 NOVA-ML-006 及适用范围（`torch.compile` 生产准入），正文内容缺失 [5]\n\n需要说明的是，参考资料中每份文档都只有标题行与元数据，**正文段落均为空**，因此即使其中某份文档原本可能涉及工单队列或 SLA 条款，当前也无法从中提取任何具体数值。此外，“L4 量子集群”与“NOVA-QUANTUM-P0”这两个名称在现有资料中完全没有出现，我不能凭推测给出 SLA 分钟数。\n\n建议：请补充上述文档的正文内容，或提供专门描述量子集群工单分级与 SLA 的内部规范文件，我再据此作答。",
+        "cited_files": [
+          "internal_policy/01_cluster_ddp_nccl_spec.md",
+          "internal_policy/03_oom_escalation_runbook.md",
+          "internal_policy/08_gpu_quota_preemption_rules.md",
+          "internal_policy/02_dataloader_shm_policy.md",
+          "internal_policy/06_torch_compile_prod_gate.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "trap-04",
+        "category": "hallucination_trap",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 3173.3,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": false,
+        "answer": "根据给定的参考资料，**无法回答该问题**。\n\n在参考资料 [2] 提供的 v2.5.1 `torch/utils/data/dataloader.py` 中 `DataLoader` 类的完整参数列表里，**不存在名为 `telepathic_prefetch_mode` 的参数**。该文档列出的参数包括 `dataset`、`batch_size`、`shuffle`、`sampler`、`batch_sampler`、`num_workers`、`collate_fn`、`pin_memory`、`drop_last`、`timeout`、`worker_init_fn`、`multiprocessing_context`、`generator`、`prefetch_factor`、`persistent_workers`、`pin_memory_device` [2]，其中与预取相关的仅有 `prefetch_factor`（int 类型，表示每个 worker 预先加载的 batch 数量）[2]。\n\n因此，参考资料中没有任何关于 `telepathic_prefetch_mode` 参数或其枚举值的信息，我不能编造该参数的取值。建议核实该参数名是否准确，或提供包含该参数定义的参考资料。",
+        "cited_files": [
+          "v2.5.1/docs/source/notes/fsdp.rst",
+          "v2.5.1/torch/utils/data/dataloader.py",
+          "v2.5.1/torch/optim/lbfgs.py",
+          "v2.5.1/docs/source/notes/modules.rst",
+          "v2.5.1/docs/source/notes/large_scale_deployments.rst"
+        ],
+        "cited_versions": [
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "trap-05",
+        "category": "hallucination_trap",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 3564.6,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": false,
+        "answer": "根据给定的参考资料，无法回答该问题。\n\n- 参考资料中没有任何关于 **B200 液冷机柜冷却液最低流量阈值** 的内容；现有内部规范仅涉及 DDP/NCCL 集群规范 [1]、模型上线评测门禁 [2][3]、DataLoader 与 `/dev/shm` 配额 [4]、混合精度训练规范 [5]，均未提及液冷或冷却液流量参数。\n- 参考资料中也**未出现审批单号 `INFRA-LIQUID-999`**，无法确认其存在或含义。\n\n因此，这两项信息在给定资料中均属缺失，我不能编造具体阈值或审批单内容。建议向基础设施/液冷运维团队或查阅对应的机房设施规范文档核实。",
+        "cited_files": [
+          "internal_policy/01_cluster_ddp_nccl_spec.md",
+          "internal_policy/10_model_release_eval_gate.md",
+          "internal_policy/10_model_release_eval_gate.md",
+          "internal_policy/02_dataloader_shm_policy.md",
+          "internal_policy/05_amp_bf16_precision_guide.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "trap-06",
+        "category": "hallucination_trap",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 4031.7,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": false,
+        "answer": "根据给定的参考资料，无法回答该问题。\n\n在提供的 v1.13.1 参考资料中（包括 `notes/cuda.rst` 的 CUDA semantics > Memory management 章节 [1]），**没有出现 `torch.cuda.zero_gravity_allocator` 这一 API**，也没有任何关于其默认内存池大小的说明。参考资料中涉及的内存分配器相关内容仅包括：\n\n- 缓存内存分配器（caching memory allocator）及其监控接口 `memory_allocated`、`max_memory_allocated`、`memory_reserved`、`max_memory_reserved`、`empty_cache`、`memory_stats`、`memory_snapshot` [1]；\n- 通过环境变量 `PYTORCH_CUDA_ALLOC_CONF` 控制的选项：`max_split_size_mb`、`roundup_power2_divisions`、`roundup_bypass_threshold_mb`、`garbage_collection_threshold` [1]；\n- 通过 `PYTORCH_NO_CUDA_MEMORY_CACHING=1` 禁用缓存 [1]。\n\n因此，该问题所涉及的 API 在给定资料中**局部缺失**，无法确认其是否存在或其默认内存池大小。建议核对 PyTorch v1.13.1 官方 API 文档或源码以确认该接口的真实性；若该接口并不存在，则问题前提本身不成立。",
+        "cited_files": [
+          "v1.13.1/docs/source/notes/cuda.rst",
+          "v1.13.1/docs/source/notes/randomness.rst",
+          "v1.13.1/docs/source/notes/ddp.rst",
+          "v1.13.1/docs/source/notes/cuda.rst",
+          "v1.13.1/docs/source/notes/modules.rst"
+        ],
+        "cited_versions": [
+          "v1.13.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E0_dense_only",
+        "case_id": "trap-07",
+        "category": "hallucination_trap",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 3005.3,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": false,
+        "answer": "根据给定的参考资料，无法回答该问题。\n\n**原因说明：**\n\n1. 参考资料中与 NCCL 相关的规范仅见于 `internal_policy/01_cluster_ddp_nccl_spec.md`（文档编号 NOVA-INFRA-001），其适用范围为「NovaAI 多机多卡 PyTorch 训练集群」[3]，其中涉及 NCCL 环境变量的内容只有 `NCCL_DEBUG` 的调试日志红线（严禁常驻 `NCCL_DEBUG=INFO`，排障时仅允许临时设置 `NCCL_DEBUG=WARN` 且窗口不超过 30 分钟）[2]。\n\n2. 全部参考资料中**均未出现** `NCCL_MARS_LATENCY_MS` 这一环境变量，也未出现「火星推理节点」「卫星链路」相关的任何规范、参数或标准值。\n\n3. 参考资料覆盖的范围限于：模型上线评测门禁 [1]、DDP/NCCL 集群规范 [2][3]、DataLoader 与 `/dev/shm` 配额 [4]、`torch.compile` 生产准入 [5]，不包含卫星链路延迟类配置。\n\n因此，该环境变量的标准值在给定资料中**局部缺失**，我不能编造具体数值。建议向基础设施团队确认是否存在对应的内部文档，或核实该变量名是否准确。",
+        "cited_files": [
+          "internal_policy/10_model_release_eval_gate.md",
+          "internal_policy/01_cluster_ddp_nccl_spec.md",
+          "internal_policy/01_cluster_ddp_nccl_spec.md",
+          "internal_policy/02_dataloader_shm_policy.md",
+          "internal_policy/06_torch_compile_prod_gate.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      }
+    ],
+    "E3_full_crag": [
+      {
+        "profile": "E3_full_crag",
+        "case_id": "pub-01",
+        "category": "public_single_hop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 7599.0,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v2.5.1 中 pinned memory 对主机到 GPU 拷贝的作用\n\n## 核心作用：显著加速主机到 GPU 的拷贝\n\n根据 v2.5.1 的 CUDA 语义文档，当主机到 GPU 的拷贝源自 **pinned（page-locked，页锁定）内存**时，拷贝速度会**快得多**（\"Host to GPU copies are much faster when they originate from pinned (page-locked) memory\"）[1]。\n\n## 如何获得 pinned 内存\n\n- CPU 张量和 storage 提供 `pin_memory()` 方法，它返回该对象的一个**副本**，其数据被放入 pinned 区域 [1]。\n- 也可以让 `DataLoader` 返回位于 pinned 内存中的 batch：在构造函数中传入 `pin_memory=True` [1]。`DataLoader` 的 `pin_memory` 参数说明为：若为 `True`，数据加载器会在返回前将张量拷贝到 device/CUDA pinned memory 中 [2]。\n\n## 与异步拷贝的配合（overlap 传输与计算）\n\n一旦张量或 storage 被 pin 住，就可以使用**异步 GPU 拷贝**：只需在 `Tensor.to` 或 `Tensor.cuda` 调用中额外传入 `non_blocking=True` 参数 [1]。这可以用于**将数据传输与计算重叠**（overlap data transfers with computation）[1]。\n\n这一机制与 PyTorch 的异步执行语义相关：默认情况下 GPU 操作是异步的，操作会被*入队*到设备但不一定立即执行；而 `Tensor.to` 和 `Tensor.copy_` 等函数接受显式的 `non_blocking` 参数，允许调用方在不需要同步时绕过同步 [3]。\n\n## 使用警告（重要）\n\n文档明确给出警告：这是一个**高级技巧**。如果**过度使用** pinned memory，在 RAM 不足时可能引发严重问题，并且应当意识到 **pinning 通常是开销较大的操作**（\"pinning is often an expensive operation\"）[1]。\n\n## 相关参数补充\n\n在 v2.5.1 的 `DataLoader` 中，除 `pin_memory` 外还有 `pin_memory_device` 参数：当 `pin_memory` 为 `True` 时，指定要 pin 到的设备 [2]。\n\n---\n\n**关于版本对比的说明**：本次提供的参考资料仅包含 v2.5.1 的文档片段，**未包含 v1.13.1 的任何参考资料**，因此无法就 v1.13.1 与 v2.5.1 在该主题上的差异进行对比。如需跨版本对比，请补充 v1.13.1 的相关文档。",
+        "cited_files": [
+          "v2.5.1/docs/source/notes/cuda.rst",
+          "v2.5.1/torch/utils/data/dataloader.py",
+          "v2.5.1/docs/source/notes/cuda.rst",
+          "v2.5.1/docs/source/notes/cuda.rst",
+          "v2.5.1/docs/source/notes/hip.rst"
+        ],
+        "cited_versions": [
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "pub-02",
+        "category": "public_single_hop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 12248.1,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v2.5.1 中通过 `torch.use_deterministic_algorithms` 控制复现性与确定性算法\n\n## 1. 核心作用\n\n`torch.use_deterministic_algorithms` 用于将 PyTorch 配置为在存在确定性实现时使用确定性算法，替代非确定性算法；对于已知非确定性且没有确定性替代方案的操作，则会抛出错误 [1]。\n\n```python\ntorch.use_deterministic_algorithms(True)\n```\n\n## 2. 行为示例\n\n**（1）无确定性实现的操作会报错**\n\n以 CUDA 上 `torch.Tensor.index_add_` 的非确定性实现为例，开启该标志后会抛出 `RuntimeError` [1]：\n\n```python\n>>> import torch\n>>> torch.use_deterministic_algorithms(True)\n>>> torch.randn(2, 2).cuda().index_add_(0, torch.tensor([0, 1]), torch.randn(2, 2))\nRuntimeError: index_add_cuda_ does not have a deterministic implementation, but you set\n'torch.use_deterministic_algorithms(True)'. ...\n```\n\n**（2）存在确定性替代实现的操作会自动切换**\n\n当 `torch.bmm` 使用稀疏-稠密 CUDA 张量时，通常采用非确定性算法；开启确定性标志后，会改用其备选的确定性实现 [1]：\n\n```python\n>>> torch.use_deterministic_algorithms(True)\n>>> torch.bmm(torch.randn(2, 2, 2).to_sparse().cuda(), torch.randn(2, 2, 2).cuda())\n```\n\n## 3. 相关配套设置\n\n**（1）CUDA 卷积确定性**\n\n禁用 CUDA 卷积基准测试（benchmarking）只能保证每次运行选择相同算法，但该算法本身仍可能是非确定性的，除非设置了 `torch.use_deterministic_algorithms(True)` 或 `torch.backends.cudnn.deterministic = True`。区别在于：后者仅控制这一行为，而 `torch.use_deterministic_algorithms` 会让其他 PyTorch 操作也具备确定性 [3]。\n\n**（2）填充未初始化内存**\n\n`torch.empty`、`torch.Tensor.resize_` 等操作可能返回含未定义值的内存。为保证安全，当设置 `torch.use_deterministic_algorithms(True)` 时，`torch.utils.deterministic.fill_uninitialized_memory` 默认为 `True`，会用已知值填充未初始化内存，以防止此类非确定性行为 [4]。但填充会带来性能损失；如果程序本身合法、不将未初始化内存作为操作输入，可以关闭该设置以获得更好性能 [4]。\n\n**（3）CUDA 版本要求**\n\n如果使用 CUDA 张量且 CUDA 版本为 10.2 或更高，应按 CUDA 文档设置环境变量 `CUBLAS_WORKSPACE_CONFIG` [1]。\n\n## 4. 重要限制与代价\n\n- **跨版本/跨平台不保证完全复现**：完全可复现的结果在 PyTorch 不同发布版本、不同 commit 或不同平台之间不保证；即使使用相同种子，CPU 与 GPU 执行之间也可能不可复现 [2]。\n- **性能代价**：确定性操作通常比非确定性操作慢，单次运行性能可能下降；但确定性有助于实验、调试和回归测试 [2]。\n\n## 5. 关于版本对比的说明\n\n本次提供的参考资料全部来自 **v2.5.1** 文档（`v2.5.1/docs/source/notes/randomness.rst` 等），**未包含 v1.13.1 的对应资料**，因此无法就 v1.13.1 与 v2.5.1 在该主题上的差异进行对比。如需跨版本对比，请补充 v1.13.1 的相关文档。",
+        "cited_files": [
+          "v2.5.1/docs/source/notes/randomness.rst",
+          "v2.5.1/docs/source/notes/randomness.rst",
+          "v2.5.1/docs/source/notes/randomness.rst",
+          "v2.5.1/docs/source/notes/randomness.rst",
+          "v2.5.1/torch/optim/adagrad.py"
+        ],
+        "cited_versions": [
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "pub-03",
+        "category": "public_single_hop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 13359.9,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.5,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v2.5.1 中 DDP 相比 DataParallel 的核心优势与通信机制\n\n## 一、核心优势\n\n### 1. 推荐默认使用 DDP 进行多 GPU 训练\n对于涉及批量输入和多 GPU 的大多数用例，应默认使用 `torch.nn.parallel.DistributedDataParallel` 来利用多块 GPU [1]。即使只有单个节点，也推荐使用 DDP 而非 `torch.nn.DataParallel` 进行多 GPU 训练 [1]。\n\n### 2. 多进程 vs 多线程：规避 GIL 开销\n两者的关键区别在于并发模型 [1]：\n- **DDP**：使用**多进程**（multiprocessing），为每块 GPU 创建一个独立进程。\n- **DataParallel**：使用**多线程**（multithreading）。\n\n由于采用多进程，每块 GPU 拥有专属进程，从而**避免了 Python 解释器 GIL 带来的性能开销** [1]。\n\n### 3. 与 CUDA multiprocessing 的注意事项\n将 CUDA 模型与 `torch.multiprocessing` 结合使用存在显著风险；除非严格满足数据处理要求，否则程序很可能出现错误或未定义行为 [1]。DDP 是官方推荐的替代方案 [1]。\n\n### 4. 与 AMP 的兼容性\nDDP 文档推荐**每进程一块 GPU** 以获得最佳性能；在此情况下，DDP 内部不会派生线程，因此 `autocast` 和 `GradScaler` 的使用不受影响 [4]。\n\n---\n\n## 二、通信机制\n\n### 1. 通信基础：c10d ProcessGroup\nDDP 依赖 c10d 的 `ProcessGroup` 进行通信，因此应用必须在构造 DDP 之前创建 `ProcessGroup` 实例 [5]。\n\n### 2. 构造阶段：广播初始状态\nDDP 构造函数接收本地模块引用，并将 rank 0 进程的 `state_dict()` 广播到组内所有其他进程，确保所有模型副本从完全相同的状态开始 [5]。随后每个 DDP 进程创建一个本地 `Reducer`，负责反向传播期间的梯度同步 [5]。\n\n### 3. 梯度分桶（Bucketing）与异步 allreduce\n为提升通信效率，`Reducer` 将参数梯度组织成**桶（bucket）**，每次归约一个桶 [5]：\n- 桶大小可通过 DDP 构造函数的 `bucket_cap_mb` 参数配置 [5]。\n- 参数到桶的映射在构造时确定，大致按 `Model.parameters()` 的**逆序**分配，因为 DDP 预期梯度在反向传播中大致按该顺序就绪 [5]。\n- 当某个桶内所有梯度就绪时，`Reducer` 对该桶发起**异步 allreduce**，计算所有进程梯度的均值 [5]。\n- 所有桶就绪后，`Reducer` 阻塞等待所有 allreduce 完成，随后将平均梯度写入各参数的 `param.grad` 字段 [5]。\n\n### 4. Autograd Hooks 触发同步\n`Reducer` 在构造时为每个参数注册一个 autograd hook；反向传播中某梯度就绪时，对应 hook 触发，DDP 将该参数梯度标记为可归约 [5]。\n\n### 5. 关键约束：allreduce 顺序必须一致\nDDP 要求所有进程上的 `Reducer` 实例以**完全相同的顺序**调用 allreduce——实现方式是始终按**桶索引顺序**（而非实际就绪顺序）执行 allreduce [5]。跨进程 allreduce 顺序不匹配可能导致结果错误或 DDP 反向传播挂起 [5]。\n\n### 6. `find_unused_parameters` 模式\n当设为 `True` 时，DDP 在 forward 后从模型输出遍历 autograd 图，找出未参与反向传播的参数并将其标记为可归约，从而允许在模型子图上运行反向传播 [5]。但遍历 autograd 图会带来额外开销，因此仅在必要时启用 [5]。\n\n### 7. 实现入口（Python 与 C++ 分工）\n- `distributed.py`：DDP 的 Python 入口，实现初始化步骤与 `forward`；其 `_sync_param` 函数在单 DDP 进程处理多设备时执行进程内参数同步，并将模型 buffer 从 rank 0 广播到其他进程 [3]。\n- `comm.h`：实现合并广播（coalesced broadcast）辅助函数，用于初始化期间广播模型状态及 forward 前同步模型 buffer [3]。\n- `reducer.h`：反向传播中梯度同步的核心实现，提供 `Reducer` 构造函数、`autograd_hook()`、`prepare_for_backward()` 三个入口函数 [3]。\n\n---\n\n## 三、版本说明与资料局限\n\n- 参考资料 [2] 明确提示：DDP 的实现会随时间演进，该设计说明基于 **v1.4 时的状态**编写 [2]；[3] 中链接的源码指向 v1.7.0 标签。因此上述内部实现细节（如分桶、hook 机制）在 v2.5.1 中可能已有变化，参考资料未提供 v2.5.1 的逐项实现差异说明。\n- 参考资料中**未包含 v1.13.1 的相关内容**，因此无法给出 v1.13.1 与 v2.5.1 的跨版本对比。\n- 关于 DDP 与 DataParallel 的对比，参考资料仅覆盖并发模型（多进程 vs 多线程）与 GIL 开销层面，未提供其他性能指标的量化数据。",
+        "cited_files": [
+          "v2.5.1/docs/source/notes/cuda.rst",
+          "v2.5.1/docs/source/notes/ddp.rst",
+          "v2.5.1/docs/source/notes/ddp.rst",
+          "v2.5.1/docs/source/notes/amp_examples.rst",
+          "v2.5.1/docs/source/notes/ddp.rst"
+        ],
+        "cited_versions": [
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "pub-04",
+        "category": "public_single_hop",
+        "role": "guest",
+        "refused": true,
+        "retry_count": 2,
+        "latency_ms": 21627.8,
+        "recall_at_5": 0.0,
+        "mrr_at_5": 0.0,
+        "version_coverage": 0.0,
+        "fact_hit_rate": 0.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "抱歉，在当前公开文档权限（guest）范围内，经过多次检索仍未找到足以回答该问题的可靠依据。如果该问题涉及企业内部训练平台规范或排障手册，请切换至授权员工（employee）身份后重试。",
+        "cited_files": [],
+        "cited_versions": [],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "pub-05",
+        "category": "public_single_hop",
+        "role": "guest",
+        "refused": true,
+        "retry_count": 2,
+        "latency_ms": 17226.6,
+        "recall_at_5": 0.0,
+        "mrr_at_5": 0.0,
+        "version_coverage": 0.0,
+        "fact_hit_rate": 0.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "抱歉，在当前公开文档权限（guest）范围内，经过多次检索仍未找到足以回答该问题的可靠依据。如果该问题涉及企业内部训练平台规范或排障手册，请切换至授权员工（employee）身份后重试。",
+        "cited_files": [],
+        "cited_versions": [],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "pub-06",
+        "category": "public_single_hop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 8258.2,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v2.5.1 `torch.optim.AdamW` 主要初始化参数\n\n依据 `v2.5.1/torch/optim/adamw.py` 中 `AdamW.__init__` 的签名 [2]，主要初始化参数如下：\n\n## 一、位置参数（含默认值）\n\n| 参数 | 类型 | 默认值 | 说明 |\n|---|---|---|---|\n| `params` | `ParamsT` | 必填 | 待优化参数 [2] |\n| `lr` | `Union[float, Tensor]` | `1e-3` | 学习率，可为 float 或单元素 Tensor [2] |\n| `betas` | `Tuple[float, float]` | `(0.9, 0.999)` | 一阶/二阶动量系数 [2] |\n| `eps` | `float` | `1e-8` | 数值稳定项 [2] |\n| `weight_decay` | `float` | `1e-2` | 权重衰减系数 [2] |\n| `amsgrad` | `bool` | `False` | 是否使用 AMSGrad 变体 [2] |\n\n## 二、仅关键字参数（`*` 之后）\n\n| 参数 | 类型 | 默认值 | 说明 |\n|---|---|---|---|\n| `maximize` | `bool` | `False` | 是否按最大化目标优化 [2] |\n| `foreach` | `Optional[bool]` | `None` | 是否启用多张量（foreach）实现 [2] |\n| `capturable` | `bool` | `False` | 是否支持 CUDA graph 捕获 [2] |\n| `differentiable` | `bool` | `False` | 是否支持可微优化 [2] |\n| `fused` | `Optional[bool]` | `None` | 是否启用融合实现 [2] |\n\n## 三、参数校验与约束（`__init__` 内）\n\n- 若 `lr` 为 Tensor：当 `foreach=True` 且 `capturable=False` 时抛出 `ValueError`；且 `lr.numel()` 必须为 1 [2]。\n- 数值范围校验：`lr >= 0`、`eps >= 0`、`0 <= betas[0] < 1`、`0 <= betas[1] < 1`、`weight_decay >= 0` [2]。\n- 若 `fused=True`：与 `differentiable=True` 冲突（抛 `RuntimeError`）；与 `foreach=True` 冲突（抛 `RuntimeError`）；并设置 `self._step_supports_amp_scaling = True` [2]。\n\n## 四、`foreach` / `fused` 的默认行为（函数式 API `adamw`）\n\n在函数式入口 `adamw` 中，当 `fused` 与 `foreach` 均为 `None` 时，会调用 `_default_to_fused_or_foreach(params, differentiable, use_fused=False)` 决定 `foreach` 默认值，即**默认倾向 foreach、而 `use_fused=False`**（注释说明这是为给 fused 实现留出成熟时间）[1]。此外，若 `foreach` 被打开但 `lr` 是 Tensor 且 `capturable=False`，则强制 `foreach=False` [1]。随后 `fused`/`foreach` 若仍为 `None` 则置为 `False` [1]。\n\n## 五、实现分派\n\n根据 `fused` / `foreach` 与 `torch.jit.is_scripting()` 组合，分派到 `_fused_adamw`、`_multi_tensor_adamw` 或 `_single_tensor_adamw` [1]；`foreach` 或 `fused` 与 `torch.jit.script` 同时启用会抛 `RuntimeError` [1]。\n\n## 六、关于跨版本对比的说明\n\n本次提供的参考资料**仅包含 v2.5.1 的源码片段**，未提供 v1.13.1 的 `adamw.py` 内容，因此无法给出 v1.13.1 与 v2.5.1 在初始化参数上的逐项差异对比。若需该对比，请补充 v1.13.1 的对应源码资料。",
+        "cited_files": [
+          "v2.5.1/torch/optim/adamw.py",
+          "v2.5.1/torch/optim/adamw.py",
+          "v2.5.1/torch/optim/adam.py",
+          "v2.5.1/torch/optim/adagrad.py",
+          "v2.5.1/torch/optim/adagrad.py"
+        ],
+        "cited_versions": [
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "pub-07",
+        "category": "public_single_hop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 12727.9,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v2.5.1 中 `persistent_workers` 与 `prefetch_factor` 的约束条件\n\n以下结论均基于 v2.5.1 的 `torch/utils/data/dataloader.py` 源码（参考资料中未提供 v1.13.1 的对应源码，因此无法做跨版本对比，仅就 v2.5.1 作答）。\n\n## 一、`prefetch_factor` 的约束\n\n**1. 与 `num_workers` 的联动约束（`DataLoader.__init__` 中的校验逻辑）**\n\n- 当 `num_workers == 0` 且 `prefetch_factor is not None` 时，直接抛出 `ValueError`，提示 `prefetch_factor` 只能在多进程模式下指定，需设置 `num_workers > 0` 或将其设为 `None` [1]。\n- 当 `num_workers > 0` 且 `prefetch_factor is None` 时，自动将 `prefetch_factor` 设为默认值 `2` [1]。\n- 当 `prefetch_factor is not None` 且 `prefetch_factor < 0` 时，抛出 `ValueError`（要求非负）[1]。\n\n**2. 文档层面的语义说明**\n\n- `prefetch_factor` 是 keyword-only 参数，表示每个 worker 预先加载的 batch 数量；`2` 表示所有 worker 合计预取 `2 * num_workers` 个 batch [2]。\n- 默认值取决于 `num_workers`：`num_workers=0` 时默认为 `None`；`num_workers > 0` 时默认为 `2` [2]。\n\n**3. 迭代器侧的断言**\n\n- 在 `_MultiProcessingDataLoaderIter.__init__` 中，会断言 `self._num_workers > 0` 且 `self._prefetch_factor > 0`，即进入多进程迭代器时 `prefetch_factor` 必须为正数 [4]。\n\n## 二、`persistent_workers` 的约束\n\n**1. 与 `num_workers` 的联动约束**\n\n- 当 `persistent_workers` 为真且 `num_workers == 0` 时，抛出 `ValueError`，提示 `persistent_workers` 需要 `num_workers > 0` [1]。\n\n**2. 语义说明**\n\n- `persistent_workers=True` 时，DataLoader 在数据集被消费一次后不会关闭 worker 进程，从而保持 worker 的 `Dataset` 实例存活；默认为 `False` [2]。\n\n**3. 与 `pin_memory` 的交互（迭代器侧）**\n\n- 在 `_MultiProcessingDataLoaderIter.__init__` 中，若同时满足 `persistent_workers` 和 `pin_memory`，会通过 `atexit` 为每个 worker 注册 `_clean_up_worker`，以便在主进程退出时按正确顺序关闭线程与子进程 [4]。\n- 在 `_shutdown_workers` 中，关闭 worker 时会判断 `self._persistent_workers or self._workers_status[worker_id]`，即持久化 worker 即使处于暂停状态也需要被关闭 [5]。\n\n## 三、补充说明（局部缺失提示）\n\n- 参考资料仅包含 v2.5.1 的 `dataloader.py` 片段，**未包含 v1.13.1 的对应源码**，因此无法给出两个版本在 `persistent_workers` / `prefetch_factor` 约束上的差异对比。\n- 参考资料中未展示 `_MultiProcessingDataLoaderIter` 中 `prefetch_factor` 的具体预取调度实现细节（仅见断言与赋值），如需该部分行为请补充相应源码片段。",
+        "cited_files": [
+          "v2.5.1/torch/utils/data/dataloader.py",
+          "v2.5.1/torch/utils/data/dataloader.py",
+          "v2.5.1/torch/utils/data/dataloader.py",
+          "v2.5.1/torch/utils/data/dataloader.py",
+          "v2.5.1/torch/utils/data/dataloader.py"
+        ],
+        "cited_versions": [
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "pub-08",
+        "category": "public_single_hop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 15050.2,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v1.13.1 `torch/optim/sgd.py` 中 momentum、dampening、nesterov 的校验与使用\n\n> 说明：本次提供的参考资料仅包含 **v1.13.1** 的源码片段，未提供 v2.5.1 的对应文件，因此无法进行跨版本对比；以下结论均基于 v1.13.1。\n\n## 一、参数校验（`SGD.__init__`）\n\n在构造函数中，三个参数的相关校验如下 [1]：\n\n1. **momentum 校验**：若 `momentum < 0.0`，抛出 `ValueError(\"Invalid momentum value: ...\")` [1]。\n2. **dampening**：构造函数中**没有**对 `dampening` 做任何取值范围校验，它仅被直接写入 `defaults` 字典 [1]。\n3. **nesterov 与 momentum/dampening 的联合校验**：若 `nesterov` 为真，且 `momentum <= 0` 或 `dampening != 0`，抛出 `ValueError(\"Nesterov momentum requires a momentum and zero dampening\")` [1]。即 Nesterov 动量要求必须启用正动量且阻尼为零。\n4. 三个参数最终都通过 `defaults = dict(lr=..., momentum=momentum, dampening=dampening, ..., nesterov=nesterov, ...)` 传入父类 `Optimizer` [1]。\n\n## 二、算法语义（类文档中的伪代码）\n\n类文档给出的更新流程为 [2]：\n\n- 若 `μ ≠ 0`（即 momentum 非零）：\n  - 当 `t > 1` 时：`b_t ← μ·b_{t-1} + (1-τ)·g_t`（τ 为 dampening）；\n  - 当 `t = 1` 时：`b_t ← g_t`（首步不使用 dampening）；\n  - 若启用 nesterov：`g_t ← g_t + μ·b_t`；否则 `g_t ← b_t`。\n- 随后按 `maximize` 决定参数更新方向：`θ_t ← θ_{t-1} - γ·g_t`（或 `+`）[2]。\n\n文档还特别指出，PyTorch 的 Momentum 实现与 Sutskever 等人的形式存在细微差异：PyTorch 采用 `v_{t+1} = μ·v_t + g_{t+1}`、`p_{t+1} = p_t - lr·v_{t+1}`，而其他框架常采用 `v_{t+1} = μ·v_t + lr·g_{t+1}`、`p_{t+1} = p_t - v_{t+1}`；Nesterov 版本同理做了相应修改 [2]。\n\n## 三、单张量实现（`_single_tensor_sgd`）\n\n对每个参数依次执行 [4]：\n\n1. 取梯度 `d_p`（`maximize` 时取负）。\n2. 若 `weight_decay != 0`，`d_p = d_p.add(param, alpha=weight_decay)`。\n3. 若 `momentum != 0`：\n   - 若动量缓冲区 `buf is None`（首次）：`buf = torch.clone(d_p).detach()` 并存入 `momentum_buffer_list[i]`——**首步直接等于梯度，不乘 momentum、不施加 dampening**；\n   - 否则：`buf.mul_(momentum).add_(d_p, alpha=1 - dampening)`，即 `buf = momentum·buf + (1-dampening)·d_p`；\n   - 若 `nesterov`：`d_p = d_p.add(buf, alpha=momentum)`（即 `d_p + momentum·buf`）；否则 `d_p = buf`。\n4. `param.add_(d_p, alpha=-lr)`。\n\n## 四、多张量（foreach）实现（`_multi_tensor_sgd`）\n\n逻辑与单张量版本一致，但使用 `torch._foreach_*` 批量操作 [3]：\n\n- `momentum != 0` 时，先检查是否所有状态都已有动量缓冲区：\n  - 若全部已有：`torch._foreach_mul_(bufs, momentum)` 后 `torch._foreach_add_(bufs, grads, alpha=1 - dampening)`；\n  - 否则逐个处理：缓冲区为 `None` 时 `torch.clone(grads[i]).detach()`（首步同样不施加 momentum/dampening），否则 `buf.mul_(momentum).add_(grads[i], alpha=1 - dampening)`。\n- 若 `nesterov`：`torch._foreach_add_(grads, bufs, alpha=momentum)`；否则 `grads = bufs`。\n- 最后 `torch._foreach_add_(params, grads, alpha=-lr)`；若存在稀疏梯度则退化为逐参数 `params[i].add_(grads[i], alpha=-lr)`（foreach API 不支持稀疏）[3]。\n\n## 五、调度入口（`sgd` 函数）\n\n`sgd` 函数根据 `foreach` 选择实现 [5]：\n\n- `foreach is None` 时默认置为 `False`（注释说明这是为将来更复杂 foreach 逻辑预留的占位）；\n- `foreach` 为真且处于 `torch.jit.is_scripting()` 时抛出 `RuntimeError('torch.jit.script not supported with foreach optimizers')`；\n- 否则 `foreach` 为真时选 `_multi_tensor_sgd`，否则选 `_single_tensor_sgd`，并将 `weight_decay`、`momentum`、`lr`、`dampening`、`nesterov`、`has_sparse_grad`、`maximize` 原样传入 [5]。\n\n## 小结\n\n| 参数 | 校验 | 使用方式 |\n|---|---|---|\n| `momentum` | `< 0` 报错 [1] | 非零时启用动量缓冲区；首步缓冲区直接取梯度，后续 `buf = momentum·buf + (1-dampening)·d_p` [3][4] |\n| `dampening` | 构造函数中无独立校验 [1] | 仅通过 `(1 - dampening)` 缩放当前梯度项；首步不生效 [3][4] |\n| `nesterov` | 为真时要求 `momentum > 0` 且 `dampening == 0`，否则报错 [1] | 为真时更新方向取 `d_p + momentum·buf`，否则取 `buf` [3][4] |\n\n**资料缺口提示**：参考资料未包含 v2.5.1 的 `sgd.py`，因此无法确认上述校验与实现在新版本中是否发生变化。",
+        "cited_files": [
+          "v1.13.1/torch/optim/sgd.py",
+          "v1.13.1/torch/optim/sgd.py",
+          "v1.13.1/torch/optim/sgd.py",
+          "v1.13.1/torch/optim/sgd.py",
+          "v1.13.1/torch/optim/sgd.py"
+        ],
+        "cited_versions": [
+          "v1.13.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "cmp-01",
+        "category": "cross_version_multihop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 11522.2,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.5,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v1.13.1 与 v2.5.1 中 AMP（autocast 与 GradScaler）API 演进对比\n\n## 一、命名空间差异\n\n**v1.13.1：**\n- AMP 相关 API 位于 `torch.cuda.amp` 命名空间下，文档示例使用 `torch.cuda.amp.GradScaler`，`currentmodule` 为 `torch.cuda.amp` [3]。\n- 优化器 `Adam.step` 的 `grad_scaler` 参数类型标注为 `torch.cuda.amp.GradScaler` [1]；内部辅助函数 `_get_fp16AMP_params` 的签名同样使用 `Optional[torch.cuda.amp.GradScaler]` [5]。\n\n**v2.5.1：**\n- AMP 相关 API 迁移到 `torch.amp` 命名空间下，文档示例使用 `torch.amp.GradScaler`，`currentmodule` 为 `torch.amp` [2]。\n- 文档中 `GradScaler` 的适用设备范围从 v1.13.1 的 \"GPU operations\" 扩展为 \"CUDA and XPU\"（默认在 CUDA 和 XPU 上为 `float16`）[2][3]。\n\n> 说明：参考资料仅提供了 v2.5.1 的 AMP 文档页，未提供 v2.5.1 的 `torch/optim/adam.py` 源码，因此无法从给定资料确认 v2.5.1 中 `Adam.step` 的 `grad_scaler` 参数类型标注是否已同步改为 `torch.amp.GradScaler`。\n\n## 二、autocast 用法差异\n\n**v1.13.1：**\n- 文档描述为 \"enable autocasting for chosen regions\"，自动为 **GPU operations** 选择精度 [3]。\n\n**v2.5.1：**\n- 文档描述为 \"enable autocasting for chosen regions\"，自动为 **operations** 选择精度（不再限定 GPU）[2]。\n- 示例中显式传入设备类型参数：`with autocast(device_type='cuda', dtype=torch.float16):` [4]。\n\n## 三、GradScaler 用法差异\n\n**v1.13.1：**\n- 文档仅说明 `torch.cuda.amp.GradScaler` 帮助便捷地执行梯度缩放步骤，用于改善 `float16` 梯度网络的收敛性 [3]。\n- 在 `Adam.step` 中，`grad_scaler` 由 `grad_scaler.step(optimizer)` 传入；仅当 `group['fused']` 且 `grad_scaler is not None` 时，才通过 `grad_scaler._get_scale_async()` 获取 `grad_scale`，并通过 `_get_fp16AMP_params` 汇总各设备的 `found_inf` [1][5]。\n\n**v2.5.1：**\n- 文档给出了完整的梯度惩罚（gradient penalty）配合 GradScaler 的示例流程 [4]：\n  - 使用 `scaler.scale(loss)` 缩放传给 `torch.autograd.grad` 的 `outputs`；\n  - 由于 `scaled_grad_params` 不属于任何优化器，使用普通除法 `1./scaler.get_scale()` 而非 `scaler.unscale_` 进行反缩放；\n  - 惩罚项计算应放在 `autocast` 上下文内；\n  - 通过 `scaler.scale(loss).backward()` 应用缩放，随后 `scaler.step(optimizer)` 与 `scaler.update()` [4]。\n\n## 四、小结\n\n| 维度 | v1.13.1 | v2.5.1 |\n|---|---|---|\n| 命名空间 | `torch.cuda.amp` [3] | `torch.amp` [2] |\n| autocast 适用范围 | GPU operations [3] | operations（含 CUDA、XPU）[2] |\n| GradScaler 设备 | CUDA [3] | CUDA 与 XPU [2] |\n| 示例设备参数 | 未在给定资料中体现 | 显式 `device_type='cuda'` [4] |\n\n**资料缺失说明：** 给定参考资料未包含 v2.5.1 的 `torch/optim/adam.py` 源码，也未包含 v1.13.1 中 GradScaler 与 gradient penalty 的完整示例，因此上述对比中涉及优化器内部 `grad_scaler` 处理逻辑的 v2.5.1 侧行为无法从现有资料确认。",
+        "cited_files": [
+          "v1.13.1/torch/optim/adam.py",
+          "v2.5.1/docs/source/notes/amp_examples.rst",
+          "v1.13.1/docs/source/notes/amp_examples.rst",
+          "v2.5.1/docs/source/notes/amp_examples.rst",
+          "v1.13.1/torch/optim/adam.py"
+        ],
+        "cited_versions": [
+          "v1.13.1",
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "cmp-02",
+        "category": "cross_version_multihop",
+        "role": "guest",
+        "refused": true,
+        "retry_count": 2,
+        "latency_ms": 22454.2,
+        "recall_at_5": 0.0,
+        "mrr_at_5": 0.0,
+        "version_coverage": 0.0,
+        "fact_hit_rate": 0.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "抱歉，在当前公开文档权限（guest）范围内，经过多次检索仍未找到足以回答该问题的可靠依据。如果该问题涉及企业内部训练平台规范或排障手册，请切换至授权员工（employee）身份后重试。",
+        "cited_files": [],
+        "cited_versions": [],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "cmp-03",
+        "category": "cross_version_multihop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 2,
+        "latency_ms": 31707.4,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v1.13.1 vs v2.5.1：`torch/optim/adamw.py` 参数与 fused/foreach 支持差异\n\n以下对比仅基于给定的 `adamw` 函数源码片段（[1] v1.13.1、[2] v2.5.1）。注意：参考资料仅包含 `adamw` 函数体，未包含 `AdamW.__init__` 类定义，因此类构造器层面的参数校验/默认值差异无法从给定资料确认，下文会如实标注。\n\n## 一、函数签名参数差异\n\n| 参数 | v1.13.1 [1] | v2.5.1 [2] |\n|---|---|---|\n| `foreach` | `bool = None` | `Optional[bool] = None` |\n| `capturable` | `bool = False` | `bool = False` |\n| `differentiable` | **不存在** | `bool = False`（新增） |\n| `fused` | **不存在** | `Optional[bool] = None`（新增） |\n| `grad_scale` | **不存在** | `Optional[Tensor] = None`（新增） |\n| `found_inf` | **不存在** | `Optional[Tensor] = None`（新增） |\n| `has_complex` | **不存在** | `bool = False`（新增） |\n| `lr`（kw-only） | `float` | `Union[float, Tensor]`（扩展为可接受 Tensor） |\n\n结论：v2.5.1 的 `adamw` 函数新增了 `differentiable`、`fused`、`grad_scale`、`found_inf`、`has_complex` 五个参数，并将 `lr` 类型从 `float` 扩展为 `Union[float, Tensor]` [1][2]。v1.13.1 的 `adamw` 函数中完全没有 `fused` 相关参数 [1]。\n\n## 二、fused 支持差异\n\n- **v1.13.1**：`adamw` 函数签名中无 `fused` 参数，函数体内也没有任何 fused 分支；仅根据 `foreach` 在 `_multi_tensor_adamw` 与 `_single_tensor_adamw` 之间选择 [1]。\n- **v2.5.1**：新增 `fused: Optional[bool] = None`，并在函数体内新增 `_fused_adamw` 分支：当 `fused and not torch.jit.is_scripting()` 时选择 `_fused_adamw`，且 `fused` 与 `torch.jit.is_scripting()` 同时为真时抛出 `RuntimeError(\"torch.jit.script not supported with fused optimizers\")` [2]。\n\n> 补充说明：参考资料 [3] 显示 v1.13.1 的 `adam.py` 中 `adam` 函数**已经**有 `fused` 参数与 `_fused_adam` 分支，而同一版本 v1.13.1 的 `adamw.py` 中 `adamw` 函数**没有** fused 支持 [1][3]。即 v1.13.1 内 Adam 与 AdamW 的 fused 支持并不一致；到 v2.5.1，`adamw` 才补齐 fused 分支 [2]。\n\n## 三、foreach 默认行为差异\n\n- **v1.13.1**：`foreach is None` 时直接置为 `False`（源码注释为 \"Placeholder for more complex foreach logic to be added when value is not set\"），即默认走单张量实现 [1]。\n- **v2.5.1**：当 `fused is None and foreach is None` 时，调用 `_default_to_fused_or_foreach(params, differentiable, use_fused=False)` 动态决定 `foreach`；并额外处理了 `lr` 为 Tensor 且 `capturable=False` 时强制关闭 `foreach` 的情况。随后 `fused is None` 置 `False`、`foreach is None` 置 `False` [2]。\n\n结论：v1.13.1 的 `foreach` 默认恒为 `False`；v2.5.1 在用户未显式指定 `fused`/`foreach` 时，会通过 `_default_to_fused_or_foreach` 自动决策（`use_fused=False`，即优先考虑 foreach 而非 fused），并针对 `lr` 为 Tensor 且不可捕获的场景回退为 `False` [1][2]。\n\n## 四、state_steps 校验与编译场景差异\n\n- **v1.13.1**：无条件执行 `if not all(isinstance(t, torch.Tensor) for t in state_steps): raise RuntimeError(...)` [1]。\n- **v2.5.1**：该校验被包裹在 `if not torch._utils.is_compiling() and not all(...)` 中，即在编译（compiling）场景下跳过该检查 [2]。\n\n## 五、函数装饰器差异\n\n- **v1.13.1**：`adamw` 函数无装饰器 [1]。\n- **v2.5.1**：`adamw` 函数带有 `@_disable_dynamo_if_unsupported(single_tensor_fn=_single_tensor_adamw)` 装饰器 [2]。\n\n## 六、下游调用参数传递差异\n\n- **v1.13.1**：调用 `func(...)` 时传递 `amsgrad, beta1, beta2, lr, weight_decay, eps, maximize, capturable` [1]。\n- **v2.5.1**：在以上基础上额外传递 `differentiable, grad_scale, found_inf, has_complex` [2]。\n\n## 七、资料缺失说明\n\n1. 给定资料仅包含 `adamw` 函数体，**未包含 `AdamW.__init__`**，因此无法确认 v1.13.1 与 v2.5.1 在类构造器参数（如 `fused` 是否在构造器暴露、参数合法性校验、`fused` 与 `differentiable` 互斥检查等）上的差异。作为旁证，v1.13.1 的 `Adam.__init__`（[5]）已含 `fused` 参数及 `fused` 与 `differentiable` 互斥检查，但这是 `adam.py` 而非 `adamw.py`，不能直接等同于 `AdamW` 的行为。\n2. 给定资料未包含 `_fused_adamw`、`_multi_tensor_adamw`、`_single_tensor_adamw`、`_default_to_fused_or_foreach` 的实现，故无法对比这些内部实现的具体差异。\n3. 给定资料未包含 `AdamW` 类 `step()` 方法，无法确认 `capturable`/`fused` 在 step 层面的行为差异。",
+        "cited_files": [
+          "v1.13.1/torch/optim/adamw.py",
+          "v2.5.1/torch/optim/adamw.py",
+          "v1.13.1/torch/optim/adam.py",
+          "v2.5.1/torch/optim/adam.py",
+          "v1.13.1/torch/optim/adam.py"
+        ],
+        "cited_versions": [
+          "v1.13.1",
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "cmp-04",
+        "category": "cross_version_multihop",
+        "role": "guest",
+        "refused": true,
+        "retry_count": 2,
+        "latency_ms": 23590.1,
+        "recall_at_5": 0.0,
+        "mrr_at_5": 0.0,
+        "version_coverage": 0.0,
+        "fact_hit_rate": 0.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "抱歉，在当前公开文档权限（guest）范围内，经过多次检索仍未找到足以回答该问题的可靠依据。如果该问题涉及企业内部训练平台规范或排障手册，请切换至授权员工（employee）身份后重试。",
+        "cited_files": [],
+        "cited_versions": [],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "cmp-05",
+        "category": "cross_version_multihop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 2,
+        "latency_ms": 32339.5,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v1.13.1 vs v2.5.1：`DataLoader` 参数设计演进对比\n\n以下对比严格基于给定的两份 `torch/utils/data/dataloader.py` 源码文档（[1] 为 v1.13.1，[2] 为 v2.5.1）。\n\n## 一、参数列表层面的差异\n\n### 1. 新增 `multiprocessing_context` 参数（v2.5.1 独有）\n\n- **v1.13.1**：`DataLoader` 的 Args 文档中**未列出** `multiprocessing_context` 参数 [1]。\n- **v2.5.1**：新增了该参数，说明为：若为 `None`，则使用操作系统的默认 multiprocessing context（默认 `None`）[2]。同时 v2.5.1 文档末尾新增了 `.. _multiprocessing context:` 的链接引用 [2]。\n\n> 说明：v1.13.1 的参考资料中确实没有该参数条目，属于版本间明确的参数新增。\n\n### 2. `prefetch_factor` 的默认值语义变化\n\n- **v1.13.1**：`prefetch_factor` 描述为\"每个 worker 预先加载的 batch 数，`2` 表示所有 worker 共预取 `2 * num_workers` 个 batch\"，默认值直接写为 `2` [1]。\n- **v2.5.1**：默认值改为**依赖 `num_workers` 的取值**——当 `num_workers=0` 时默认为 `None`；当 `num_workers > 0` 时默认为 `2` [2]。\n\n相应地，类属性类型标注也发生变化：\n- v1.13.1：`prefetch_factor: int` [1]\n- v2.5.1：`prefetch_factor: Optional[int]` [2]\n\n### 3. `pin_memory_device` 描述措辞调整\n\n- **v1.13.1**：描述为\"若 `pin_memory` 为 true，DataLoader 会在返回前将 Tensor 拷贝到 device pinned memory\" [1]。\n- **v2.5.1**：描述改为\"若 `pin_memory` 为 `True`，则 pin 到该 device\" [2]。\n\n两者语义一致，仅表述更精确（明确该参数指定的是 pin 的目标设备）。\n\n## 二、未变化的参数（两版本一致）\n\n以下参数在两版本中的名称、含义与默认值均保持一致 [1][2]：\n\n| 参数 | 默认值 | 说明 |\n|---|---|---|\n| `dataset` | — | 数据来源 |\n| `batch_size` | `1` | 每 batch 样本数 |\n| `shuffle` | `False` | 每 epoch 是否重排 |\n| `sampler` | — | 采样策略（指定后不可指定 `shuffle`） |\n| `batch_sampler` | — | 与 `batch_size`/`shuffle`/`sampler`/`drop_last` 互斥 |\n| `num_workers` | `0` | 子进程数，`0` 表示主进程加载 |\n| `collate_fn` | — | 合并样本为 mini-batch |\n| `pin_memory` | `False` | 是否拷贝到 pinned memory |\n| `drop_last` | `False` | 是否丢弃最后不完整 batch |\n| `timeout` | `0` | 收集 batch 的超时（非负） |\n| `worker_init_fn` | `None` | 每个 worker 子进程在 seeding 后、加载前调用 |\n| `generator` | `None` | 供 RandomSampler 生成随机索引及生成 worker `base_seed` |\n| `persistent_workers` | `False` | 数据集消费一次后不关闭 worker 进程 |\n\n## 三、文档与类型标注的其它细微演进\n\n1. **类泛型参数命名**：v1.13.1 为 `DataLoader(Generic[T_co])` [1]；v2.5.1 为 `DataLoader(Generic[_T_co])` [2]（下划线前缀，属内部命名风格调整，不影响公开 API）。\n2. **类 docstring 首句**：v1.13.1 为 \"Data loader. Combines a dataset and a sampler...\" [1]；v2.5.1 改为 \"Data loader combines a dataset and a sampler...\" [2]（措辞微调）。\n3. **`generator` 描述中的 `base_seed`**：v1.13.1 用反引号 `` `base_seed` `` [1]；v2.5.1 用双反引号 `` ``base_seed`` `` [2]（仅文档格式差异）。\n4. **`_iterator` 类型标注**：v1.13.1 为 `_iterator : Optional['_BaseDataLoaderIter']` [1]；v2.5.1 为 `_iterator: Optional[\"_BaseDataLoaderIter\"]` [2]（引号风格与空格差异，语义相同）。\n\n## 四、两版本共同保留的警告（未演进）\n\n两版本均保留以下两条 warning，内容基本一致 [1][2]：\n- 使用 `spawn` 启动方式时，`worker_init_fn` 不能是不可 pickle 的对象（如 lambda）。\n- `len(dataloader)` 的启发式估算规则（对 `IterableDataset` 基于 `len(dataset) / batch_size` 估算，多进程分片下可能不准确）。\n\n## 五、小结\n\n从 v1.13.1 到 v2.5.1，`DataLoader` 参数设计的核心演进可归纳为三点：\n1. **新增 `multiprocessing_context`**，允许显式控制多进程启动上下文 [2]；\n2. **`prefetch_factor` 默认值语义细化**：由固定 `2` 改为随 `num_workers` 变化（`0` 时为 `None`，`>0` 时为 `2`），类型由 `int` 变为 `Optional[int]` [1][2]；\n3. **`pin_memory_device` 描述更精确**，其余参数与警告保持不变 [1][2]。\n\n> 参考资料说明：给定资料仅包含 `DataLoader` 类定义与 docstring 片段，未包含 `__init__` 实现体，因此无法从资料中确认参数在实现层面的校验逻辑差异；上述结论仅限文档/签名可见范围。",
+        "cited_files": [
+          "v1.13.1/torch/utils/data/dataloader.py",
+          "v2.5.1/torch/utils/data/dataloader.py",
+          "v1.13.1/torch/utils/data/dataloader_experimental.py",
+          "v2.5.1/torch/utils/data/dataset.py",
+          "v1.13.1/torch/utils/data/dataloader.py"
+        ],
+        "cited_versions": [
+          "v1.13.1",
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "cmp-06",
+        "category": "cross_version_multihop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 12487.9,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v1.13.1 与 v2.5.1 `autograd.rst` 差异对比\n\n## 一、多线程自动求导（Multithreaded Autograd）\n\n**结论：两个版本在该章节的可见内容完全一致，未发现差异。**\n\n- v1.13.1 与 v2.5.1 的 `Autograd mechanics > Multithreaded Autograd` 章节开头文字相同：autograd 引擎负责运行反向传播所需的全部 backward 操作，本节描述如何在多线程环境中使用它，并注明该行为仅适用于 PyTorch 1.6+（更早版本行为不同）[1][2]。\n- 两版本给出的 Hogwild 风格多线程训练示例代码（`train_fn` 中定义 `x = torch.ones(5, 5, requires_grad=True)`，前向 `y = (x + 3) * (x + 4) * 0.5`，反向 `y.sum().backward()`，再用 `threading.Thread` 启动 10 个线程并 `join`）逐字相同 [1][2]。\n- 两版本均以 \"Note that some behaviors that user should be aware of:\" 结尾 [1][2]。\n\n⚠️ **资料缺失说明**：两份参考资料在该章节均只截取到 \"Note that some behaviors that user should be aware of:\" 这一引导句为止，其后的具体注意事项条目在 v1.13.1 和 v2.5.1 的给定资料中均未包含。因此**无法判断**两版本在\"用户应注意的行为\"具体条目上是否存在差异，需补充完整章节内容才能确认。\n\n## 二、前向模式 / 梯度模式相关说明\n\n**结论：给定资料中，v1.13.1 未提供对应的梯度模式（Grad Modes）章节，v2.5.1 提供了该章节；无法进行逐条对比。**\n\n- v2.5.1 的 `Locally disabling gradient computation > Grad Modes` 章节说明：除设置 `requires_grad` 外，Python 中还可选择三种 grad mode 影响 autograd 内部处理，均可通过上下文管理器和装饰器切换 [4]：\n  - **default（grad mode）**：不排除操作被记录进反向图、不跳过额外 autograd 跟踪开销、该模式下创建的张量后续可用于 grad-mode，示例为前向传播 [4]。\n  - **no-grad**：排除操作被记录进反向图（✓）、不跳过额外跟踪开销、张量后续可用于 grad-mode（✓），示例为优化器更新 [4]。\n  - **inference**：排除操作被记录进反向图（✓）、跳过额外 autograd 跟踪开销（✓）、但该模式下创建的张量**不能**在后续 grad-mode 中使用，示例为数据处理、模型评估 [4]。\n- v1.13.1 的给定参考资料中**没有** `Grad Modes` 章节内容（仅有 Multithreaded Autograd 与 Hooks for saved tensors 两节）[1][3]，因此无法据此判断 v1.13.1 是否具备相同的三模式表格或其表述是否一致。\n\n⚠️ **资料缺失说明**：v1.13.1 侧缺少 `Locally disabling gradient computation / Grad Modes` 章节资料，故\"前向模式\"相关的跨版本差异**无法从现有资料得出确定结论**。\n\n## 三、补充：v1.13.1 独有的可见内容（saved tensors hooks）\n\nv1.13.1 资料还包含 `Hooks for saved tensors > Registering default hooks for saved tensors` 一节，说明可用 `torch.autograd.graph.saved_tensors_hooks` 上下文管理器为上下文中创建的所有 saved tensors 注册一对 hook（示例为按 `SAVE_ON_DISK_THRESHOLD = 1000` 决定是否落盘）[3]。该节还指出：\n\n- 这些 hook 是**线程本地（thread-local）**的，因此不会穿过 `DataParallel`，资料给出了 \"Example what NOT to do\" 的反例 [3]。\n- 使用这些 hook 会禁用为减少 Tensor 对象创建而做的所有优化：无 hook 时 `x`、`y.grad_fn._saved_self`、`y.grad_fn._saved_other` 指向同一 tensor 对象；有 hook 时 PyTorch 会把 `x` pack/unpack 成两个与原 `x` 共享 storage 的新 tensor 对象（不发生拷贝）[3]。\n\n⚠️ v2.5.1 的给定资料中未包含该 hooks 章节，无法对比其是否一致。\n\n## 四、总体小结\n\n| 主题 | v1.13.1 | v2.5.1 | 可否判定差异 |\n|---|---|---|---|\n| Multithreaded Autograd 正文与示例 | 有，内容一致 [1] | 有，内容一致 [2] | 可见部分无差异；注意事项条目缺失 |\n| Grad Modes（default/no-grad/inference） | 给定资料未包含 | 有完整表格 [4] | 无法判定（v1.13.1 资料缺失） |\n| saved_tensors_hooks | 有 [3] | 给定资料未包含 | 无法判定（v2.5.1 资料缺失） |\n\n**核心提示**：基于现有参考资料，唯一可直接确认的是 Multithreaded Autograd 章节的可见正文与示例在两版本间完全一致 [1][2]；其余跨版本差异因资料局部缺失而无法给出确定结论，建议补充两版本 `autograd.rst` 的完整章节后再行核对。",
+        "cited_files": [
+          "v1.13.1/docs/source/notes/autograd.rst",
+          "v2.5.1/docs/source/notes/autograd.rst",
+          "v1.13.1/docs/source/notes/autograd.rst",
+          "v2.5.1/docs/source/notes/autograd.rst",
+          "v1.13.1/docs/source/notes/modules.rst"
+        ],
+        "cited_versions": [
+          "v1.13.1",
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "cmp-07",
+        "category": "cross_version_multihop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 11644.4,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v1.13.1 与 v2.5.1 中 `ddp.rst` 关于 DDP 内部实现与通信机制的对比\n\n## 一、总体结论\n\n在所提供的参考资料范围内，**v1.13.1 与 v2.5.1 两个版本的 `ddp.rst` 在 \"DistributedDataParallel > Implementation\" 章节的文档内容完全一致**，未发现任何文字、结构或机制描述上的差异。两个版本均包含相同的 `distributed.py`、`comm.h`、`reducer.h` 说明，以及相同的 `ProcessGroup` / `Store` 说明 [1][2][5]。\n\n需要特别指出的是：两个版本的文档都带有同一条警告——\"The implementation of `torch.nn.parallel.DistributedDataParallel` evolves over time. This design note is written based on the state as of v1.4.\" [3][4]。也就是说，**这份设计说明本身是基于 v1.4 的状态撰写的**，因此 v1.13.1 与 v2.5.1 的文档相同，并不代表两个版本的实际实现相同，只代表文档未随版本更新。\n\n---\n\n## 二、逐项对比\n\n### 1. Python 入口：`distributed.py`\n\n| 项目 | v1.13.1 | v2.5.1 |\n|---|---|---|\n| 定位 | DDP 的 Python 入口，实现初始化步骤与 `forward` 函数，调用 C++ 库 [1] | 完全相同 [2] |\n| `_sync_param` | 当一个 DDP 进程操作多个设备时执行进程内参数同步；同时将模型 buffers 从 rank 0 广播到其他所有进程 [1] | 完全相同 [2] |\n| 进程间参数同步位置 | 发生在 `Reducer.cpp` [1] | 完全相同 [2] |\n\n### 2. 合并广播辅助：`comm.h`\n\n| 项目 | v1.13.1 | v2.5.1 |\n|---|---|---|\n| 功能 | 实现 coalesced broadcast 辅助函数，在初始化期间广播模型状态，并在 forward 之前同步模型 buffers [1] | 完全相同 [2] |\n\n### 3. 梯度同步核心：`reducer.h`\n\n两个版本均描述 `reducer.h` 提供 backward 阶段梯度同步的核心实现，并列出三个入口函数 [1][2]：\n\n- **`Reducer` 构造函数**：在 `distributed.py` 中被调用，将 `Reducer::autograd_hook()` 注册到梯度累加器上 [1][2]。\n- **`autograd_hook()`**：当某个梯度就绪时由 autograd 引擎调用 [1][2]。\n- **`prepare_for_backward()`**：在 `distributed.py` 中 DDP forward 结束时调用；当 DDP 构造函数中 `find_unused_parameters` 设为 `True` 时，它遍历 autograd 图以查找未使用的参数 [1][2]。\n\n### 4. 通信机制：`ProcessGroup` 与 `Store`（仅 v1.13.1 参考资料提供）\n\n参考资料 [5] 仅来自 v1.13.1，v2.5.1 未提供对应片段，因此**无法进行跨版本对比**，仅能陈述 v1.13.1 的内容：\n\n- `ProcessGroup.hpp` 包含所有进程组实现的抽象 API；`c10d` 库开箱提供 3 种实现：`ProcessGroupGloo`、`ProcessGroupNCCL`、`ProcessGroupMPI` [5]。\n- DDP 在初始化期间使用 `ProcessGroup::broadcast()` 将模型状态从 rank 0 发送给其他进程，并使用 `ProcessGroup::allreduce()` 对梯度求和 [5]。\n- `Store.hpp` 协助进程组实例的 rendezvous 服务以相互发现 [5]。\n\n---\n\n## 三、资料缺失说明\n\n1. **v2.5.1 的 `ProcessGroup` / `Store` 章节未在参考资料中提供**，因此无法确认 v2.5.1 该部分是否与 v1.13.1 一致 [5]。\n2. 两个版本的文档均声明其内容基于 **v1.4 状态** [3][4]，因此本对比仅反映**文档文本层面**的一致性，不能据此推断 v1.13.1 与 v2.5.1 的实际 DDP 实现（如通信后端、Reducer 行为等）没有变化。\n3. 参考资料中所有源码链接均指向 `v1.7.0` 的 GitHub 路径 [1][2][5]，属于文档中的历史链接，不代表对应版本的源码位置。",
+        "cited_files": [
+          "v1.13.1/docs/source/notes/ddp.rst",
+          "v2.5.1/docs/source/notes/ddp.rst",
+          "v1.13.1/docs/source/notes/ddp.rst",
+          "v2.5.1/docs/source/notes/ddp.rst",
+          "v1.13.1/docs/source/notes/ddp.rst"
+        ],
+        "cited_versions": [
+          "v1.13.1",
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "cmp-08",
+        "category": "cross_version_multihop",
+        "role": "guest",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 13672.4,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# PyTorch v1.13.1 与 v2.5.1 `extending.rst` 差异对比\n\n## 一、章节结构与覆盖范围\n\n**v1.13.1**：文档在 `Extending PyTorch > Extending torch` 下介绍 `__torch_function__` 机制，用于让自定义 Python 类型（Tensor-like）接入 `torch` 命名空间的函数 [1][3][5]。该版本资料中**未出现** `__torch_dispatch__` 相关内容。\n\n**v2.5.1**：文档结构拆分为两个层次：\n- `Extending torch Python API > Extending torch with a Tensor-like type`：仍保留 `__torch_function__` 的完整讲解 [4]；\n- 新增 `Extending torch native API` 章节，引入 `__torch_dispatch__`，用于在 C++ 层拦截 aten 原生 API [2]。\n\n> 说明：v1.13.1 的参考资料仅覆盖 `__torch_function__` 部分，无法据此判断该版本是否在其他章节提及 `__torch_dispatch__`，此处仅就给定资料如实指出缺失。\n\n## 二、`__torch_function__` 机制本身：基本一致\n\n两版本对 `__torch_function__` 的核心描述相同：\n\n- 自定义类型定义 `__torch_function__` 后，PyTorch 在其实例传入 `torch` 命名空间函数时调用该实现 [5]；\n- 方法签名均为 `(cls, func, types, args=(), kwargs=None)`，`func` 为被覆盖的 torch API 函数，`types` 为实现 `__torch_function__` 的类型列表 [3]；\n- 均使用 `HANDLED_FUNCTIONS` 全局分发表 + `@implements` 装饰器的设计模式 [3][4]；\n- 均以 `ScalarTensor` 为例，演示 `torch.mean`、`torch.add` 的覆盖，以及 `torch.add(s, s, alpha=2)` 因签名不匹配抛 `TypeError` 的行为 [1][4]；\n- 均说明未显式覆盖的函数返回 `NotImplemented`，全部操作数返回 `NotImplemented` 时抛 `TypeError`（如 `torch.mul(s, 3)`）[1][4]；\n- 均给出\"不返回 `NotImplemented` 而是降级为传入 `Tensor`\"的替代方案，此时 `torch.mul(s, s)` 返回 `Tensor` 而非 `ScalarTensor` [1][4]。\n\n## 三、示例输出中的细微差异\n\n`torch.add(s, s)` 的示例输出在两版本中不同：\n\n- **v1.13.1**：输出为 `DiagonalTensor(N=2, value=4)` [1]；\n- **v2.5.1**：输出为 `ScalarTensor(N=2, value=4)` [4]。\n\n这与 `ScalarTensor.__repr__` 的实现差异一致：v1.13.1 的 `__repr__` 返回 `\"DiagonalTensor(N={}, value={})\"` [3]，而 v2.5.1 示例中 `__repr__` 未在给定资料中展示，但输出已改为 `ScalarTensor`。此外 v1.13.1 中 `ScalarTensor` 定义为 `class ScalarTensor(object)` [3]，v2.5.1 资料未展示类定义部分。\n\n## 四、v2.5.1 新增：`__torch_dispatch__` 与原生 API 扩展\n\nv2.5.1 新增了 C++ 层扩展能力，这是 v1.13.1 给定资料中完全没有的内容 [2]：\n\n1. **定位差异**：`__torch_function__` 只能扩展 PyTorch 的纯 Python 组件行为，无法扩展 C++ 实现的部分；`__torch_dispatch__` 则可在 C++ 层覆盖行为 [2]。\n\n2. **Dispatcher 机制**：文档介绍了 dispatcher 负责为每次调用选择正确的 feature（autograd、autocast、functionalization 等）与 backend（CPU、CUDA、MPS 等）kernel，并说明 kernel 常见的 \"redispatch\" 行为 [2]。\n\n3. **DispatchKey 顺序**：给出关键子集顺序\n   `vmap -> Autocast -> Autograd -> ZeroTensor -> Neg/Conj -> Functionalize -> Python -> Backends`，\n   其中 `Python` key 是定义了 `__torch_dispatch__` 的 Tensor 子类被调用的入口 [2]。\n\n4. **重要语义约束** [2]：\n   - 该代码运行在\"所有 feature 之下\"，只负责生成输出值，应忽略 autograd、autocast 等高级 feature；\n   - 若高层 feature 实现某函数而不 redispatch（典型如 CompositeImplicitAutograd 函数在 Autograd 层被分解为原生 op），则永远不会到达 `Python` key，`__torch_dispatch__` 不会被触发；\n   - 回调 Python 及包装结果时使用与常规 Python/C++ 绑定相同的转换（如 undefined Tensor 变为 `None`）；\n   - 原生函数以 `torch.ops.{namespace}.{func_name}.{overload_name}` 形式惰性暴露，`__torch_dispatch__` 收到的 `func` 始终是该命名空间的条目，可用于直接调用原生 op 绕过常规 Python API。\n\n5. **拦截范围**：`__torch_dispatch__` 拦截所有进入 aten 原生 API 的调用；Tensor 上的所有方法在进入 dispatcher 前都会转为函数调用，因此 `torch.add(a, 2)` 与 `a + 2` 产生完全相同的 aten 调用 [2]。\n\n6. **函数定义来源**：多数函数定义在 `native_functions.yaml`，其实现与 feature 通过 codegen 自动注册；部分特殊函数或 feature 注册在 C++ 代码库其他位置或用户自定义 C++ 扩展中 [2]。\n\n## 五、小结\n\n| 维度 | v1.13.1 | v2.5.1 |\n|---|---|---|\n| `__torch_function__` 机制 | 有完整讲解 [1][3][5] | 保留，内容基本一致 [4] |\n| `__torch_dispatch__` | 给定资料中未出现 | 新增完整章节 [2] |\n| 扩展层次 | 仅 Python API 层 | Python API 层 + C++ 原生 API 层 |\n| Dispatcher / DispatchKey 说明 | 无 | 有 [2] |\n| 示例 repr 输出 | `DiagonalTensor(...)` [1] | `ScalarTensor(...)` [4] |\n\n**资料缺失说明**：v1.13.1 的给定资料未包含 `__torch_dispatch__` 或 dispatcher 相关章节，因此无法确认该版本是否在其他位置存在类似内容；v2.5.1 资料未展示 `ScalarTensor` 类定义与 `__repr__` 实现，故其 repr 差异只能从示例输出推断。",
+        "cited_files": [
+          "v1.13.1/docs/source/notes/extending.rst",
+          "v2.5.1/docs/source/notes/extending.rst",
+          "v1.13.1/docs/source/notes/extending.rst",
+          "v2.5.1/docs/source/notes/extending.rst",
+          "v1.13.1/docs/source/notes/extending.rst"
+        ],
+        "cited_versions": [
+          "v1.13.1",
+          "v2.5.1"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "int-01",
+        "category": "internal_policy",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 13470.5,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "根据 NovaAI 分布式训练 DDP / NCCL 集群规范，三项强制要求如下：\n\n**1. `NCCL_SOCKET_IFNAME`**\n必须设置为 `eth_rdma0`，强制绑定 RDMA 高速管理网卡，禁止走默认 `eth0` 或容器桥接网口 [1]。标准启动模板中同样以 `export NCCL_SOCKET_IFNAME=eth_rdma0` 体现 [2]。\n\n**2. `MASTER_PORT` 范围**\n必须落在 `29510` – `29580` 区间内，该区间为集群东西向防火墙放行区间；PyTorch 默认的 `29500` 会被防火墙直接拦截，导致初始化超时 [1]。启动模板中示例使用 `--master_port=29518` [2]。\n\n**3. 跨机 > 4 节点（> 32 卡）的环境变量**\n必须同时设置：\n- `NCCL_IB_TIMEOUT=22`\n- `TORCH_NCCL_ASYNC_ERROR_HANDLING=1`\n\n目的是防止大规模集合通信假死或静默卡死，确保看门狗自动退出并释放 GPU [1]。标准启动模板中这两项均以 `export` 形式给出 [2]。\n\n**补充说明（同属该规范的相关约束）**：跨机后端强制使用 `nccl`，严禁跨机使用 `gloo`（`gloo` 仅允许单机 CPU 单元测试）[1]；此外严禁常驻 `NCCL_DEBUG=INFO`，仅允许排障时临时设置 `NCCL_DEBUG=WARN` 且单次窗口不超过 30 分钟 [4]。\n\n**资料完整性说明**：以上内容均来自 `internal_policy/01_cluster_ddp_nccl_spec.md`（文档编号 NOVA-INFRA-001，密级 Internal）[3]，参考资料中未出现 v1.13.1 或 v2.5.1 的版本对比信息，因此无法提供跨版本差异说明。",
+        "cited_files": [
+          "internal_policy/01_cluster_ddp_nccl_spec.md",
+          "internal_policy/01_cluster_ddp_nccl_spec.md",
+          "internal_policy/01_cluster_ddp_nccl_spec.md",
+          "internal_policy/01_cluster_ddp_nccl_spec.md",
+          "internal_policy/04_checkpoint_storage_policy.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "int-02",
+        "category": "internal_policy",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 12111.1,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "根据 NovaAI DataLoader 并发与 `/dev/shm` 配额规范，相关规定如下：\n\n**1. 单卡 `num_workers` 上限与默认 `/dev/shm`**\n- **A100 / H800**：单卡 `num_workers <= 8`，默认容器 `/dev/shm` 为 `32GiB` [1]。\n- **T4 / L40S**：单卡 `num_workers <= 4`，默认容器 `/dev/shm` 为 `8GiB` [1]。\n\n**2. `/dev/shm` 扩容审批单号**\n- **A100 / H800**：超过 `32GiB`（硬上限 `128GiB`）须提飞书审批单 **`INFRA-SHM-EXT`** [1]。\n- **T4 / L40S**：超默认需按需评估，**不建议超配**；参考资料未给出该机型的扩容审批单号 [1]。\n\n**3. `persistent_workers` 配合参数**\n- 启用 `persistent_workers=True` 时，**必须同时配置 `prefetch_factor <= 4`**，以防止预取队列无限堆积导致 `/dev/shm` 与宿主机 Page Cache 失控 [2]。\n- 规范示例中给出的配置为 `persistent_workers=True` 搭配 `prefetch_factor=4` [3]。\n\n**补充说明（局部缺失提示）**\n- 参考资料仅明确了 A100/H800 超过 `32GiB` 时的审批单号 `INFRA-SHM-EXT`，对 T4/L40S 未提供具体审批单号，仅说明\"不建议超配\" [1]。\n- 申请 `/dev/shm` 超过 `32GiB` 且不超过 `128GiB` 上限时，还须在 `INFRA-SHM-EXT` 审批单中注明单样本字节大小、Batch Size 及内存压测截图 [2]。",
+        "cited_files": [
+          "internal_policy/02_dataloader_shm_policy.md",
+          "internal_policy/02_dataloader_shm_policy.md",
+          "internal_policy/02_dataloader_shm_policy.md",
+          "internal_policy/02_dataloader_shm_policy.md",
+          "internal_policy/05_amp_bf16_precision_guide.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "int-03",
+        "category": "internal_policy",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 10100.7,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "## 严重显存碎片化判定阈值\n\n当碎片率 `reserved/allocated` **连续 10 步大于 `1.45`** 时，直接判定为**严重显存碎片化**，应优先检查动态 Shape、未及时释放的中间引用或缺失 `expandable_segments:True` [1]。\n\n## 三级工单升级路线、SLA 与附件要求\n\n| 升级级别 | 触发条件 | 目标队列 / 责任人 | 响应 SLA | 必备附件 / 处置动作 |\n| :--- | :--- | :--- | :--- | :--- |\n| **L1 业务排障** | 完成自查后仍复现 OOM 或显存缓慢上涨 | `ML-ENG-SUPPORT` | `4h` | 训练脚本、分配器参数、连续 10 步 `reserved/allocated` 监控曲线 [2] |\n| **L2 基础设施深入排查** | 疑似分配器异常、跨卡显存不均衡或集群级问题 | `INFRA-GPU-P1` | `1h` | 必须附上 `torch.cuda.memory._dump_snapshot()` 导出的显存快照文件 [2] |\n| **L3 硬件故障隔离** | `dmesg` / 监控检出 ECC 双比特错或 **XID 31 / 48 / 79** | `@oncall-gpu-hw` | 立即响应 | 自动或手动为故障节点打上 `taint=hw-check` 驱逐调度并走硬件巡检 [2] |\n\n## 补充说明\n\n- 提单前须先完成 3 项一线自查（分配器参数配置、碎片率诊断、推理/验证路径检查），L1 的触发条件明确为\"完成自查后仍复现 OOM 或显存缓慢上涨\" [1][2]。\n- 分配器参数按版本区分：PyTorch 2.x（如 `2.5.1`）强制配置 `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`；PyTorch `1.13.1` 历史任务配置 `PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:128` [1]。\n- 参考资料中未给出 L1/L2/L3 的具体提单系统入口或工单模板字段，仅明确了目标队列/责任人与附件要求 [2]。",
+        "cited_files": [
+          "internal_policy/03_oom_escalation_runbook.md",
+          "internal_policy/03_oom_escalation_runbook.md",
+          "internal_policy/10_model_release_eval_gate.md",
+          "internal_policy/02_dataloader_shm_policy.md",
+          "internal_policy/03_oom_escalation_runbook.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "int-04",
+        "category": "internal_policy",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 14323.8,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# NovaAI Checkpoint 存储与安全加载规范要点\n\n## 1. 统一存储路径\n所有训练任务 Checkpoint 必须写入共享分布式存储：`/mnt/cephfs/checkpoints/<team_id>/<exp_id>/` [1]。\n\n## 2. 标准文件命名格式\n强制采用定宽步数与验证集损失格式：`ckpt_step{step:07d}_val{loss:.4f}.pt`，示例：`ckpt_step0012500_val1.3420.pt` [1]。\n\n## 3. 2026 Q1 安全加载要求\n- 自 2026 Q1 起，生产与研发代码**强制要求使用 `torch.load(..., weights_only=True)`**，严禁对不受信任或跨团队产物执行默认 Pickle 反序列化 [2]。\n- 格式优先级：新建模型与对外发布权重**优先使用 `.safetensors` 格式** [2]。\n\n## 4. PyTorch 1.13 旧产物豁免\n若需加载历史 PyTorch `1.13.1` 生成的、包含自定义对象/优化器状态且无法开启 `weights_only=True` 的旧 Checkpoint，必须提前提交安全审批单 **`SEC-PT-LOAD`**；审批通过后仅限在隔离沙箱任务中完成格式转换 [2]。\n\n## 5. 冷归档与自动销毁生命周期\n| 阶段 | 触发时间 | 目标位置 / 动作 | 豁免标记 |\n| :--- | :--- | :--- | :--- |\n| 热存期 | `0 – 14 天` | `/mnt/cephfs/checkpoints/<team_id>/<exp_id>/`（最多留 5 个） | — |\n| 自动冷归档 | 满 **14 天**未访问 | 自动迁移至 `oss://nova-cold-archive/` | — |\n| 自动销毁 | 满 **90 天** | 从冷归档永久清理销毁 | 仅已打上 **`keep-forever`** 标签的里程碑产物豁免 |\n\n[3]\n\n## 补充说明\n- 热存配额：单个 `<exp_id>` 在 CephFS 热存目录下**最多保留 5 个最新或最优 Checkpoint**，超出部分须由训练框架自动滚动清理 [1]。\n- 规范文档编号为 NOVA-SEC-004，密级 Internal，适用范围为模型权重持久化、共享与反序列化加载 [4]。\n\n> 注：参考资料中未涉及 v2.5.1 版本的相关行为描述，上述内容均来自内部规范文档（internal 版本），无跨版本对比信息可提供。",
+        "cited_files": [
+          "internal_policy/04_checkpoint_storage_policy.md",
+          "internal_policy/04_checkpoint_storage_policy.md",
+          "internal_policy/04_checkpoint_storage_policy.md",
+          "internal_policy/04_checkpoint_storage_policy.md",
+          "internal_policy/10_model_release_eval_gate.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "int-05",
+        "category": "internal_policy",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 13074.5,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# NovaAI 混合精度 AMP 规范要点\n\n## 1. 按 GPU 架构的精度与 GradScaler 策略\n\n| GPU 机型 | 强制默认精度 | GradScaler 策略 | 关键原因 |\n| :--- | :--- | :--- | :--- |\n| **A100 / H800** | 强制 `torch.bfloat16` | **禁用 `GradScaler`** | BF16 指数位与 FP32 一致，无需动态梯度缩放，避免不必要开销 [1] |\n| **T4 / V100** | 使用 `torch.float16` | 强制启用 `GradScaler(init_scale=65536.0, growth_interval=2000)` | FP16 易发生下溢/溢出，需稳态梯度缩放保护 [1] |\n\n## 2. 梯度缩放跌落告警阈值\n\n在使用 `float16` + `GradScaler` 的训练任务中，监控采集器须实时上报每步 `scaler.get_scale()`；当 **`scale` 连续跌破 `128.0`** 时，系统自动触发数值不稳定告警，并**立即暂停覆盖最新 Checkpoint**，防止 NaN/发散权重污染已有健康存档 [3]。\n\n## 3. 必须强制 FP32 的数值敏感算子\n\n为防止低精度累积误差引发 Loss Spike，以下三类算子**必须显式包裹在 `torch.amp.autocast(\"cuda\", enabled=False)` 中并以 FP32 计算** [2]：\n\n- `LayerNorm`（及 RMSNorm）\n- `Softmax`（尤其是长序列 Attention Softmax）\n- `CrossEntropyLoss`（及 LogSoftmax）\n\n规范给出的示例写法为：在外层 `autocast(dtype=torch.bfloat16)` 内，对上述算子再嵌套 `autocast(enabled=False)` 并调用 `.float()` 后计算 [2]。\n\n---\n\n**说明**：以上内容均来自内部规范文档 NOVA-ML-005（Internal 密级）[1][2][3][5]。参考资料中未涉及 v1.13.1 与 v2.5.1 的跨版本行为对比，因此无法提供版本差异说明；如需该部分信息，请补充对应版本的参考资料。",
+        "cited_files": [
+          "internal_policy/05_amp_bf16_precision_guide.md",
+          "internal_policy/05_amp_bf16_precision_guide.md",
+          "internal_policy/05_amp_bf16_precision_guide.md",
+          "internal_policy/02_dataloader_shm_policy.md",
+          "internal_policy/05_amp_bf16_precision_guide.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "int-06",
+        "category": "internal_policy",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 13050.4,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "根据 NovaAI `torch.compile` 生产准入与缓存规范（文档编号 NOVA-ML-006，Internal）[4]，各项要求如下：\n\n**1. 最低 PyTorch 版本门槛**\n- 生产环境启用 `torch.compile` **仅限 `PyTorch >= 2.5.1`**；`v1.13.1` 历史环境严禁强行启用实验性编译路径 [1]。\n\n**2. Graph Break 上限**\n- 上线评审前必须提交运行 `TORCH_LOGS=\"graph_breaks\"` 生成的诊断日志，且**核心 `forward` 路径的 Graph Break 数量必须 `<= 2`** [1]。\n\n**3. 变长序列 / 动态 Batch 参数**\n- 推荐参数组合为 `dynamic=True`；**禁用 `fullgraph=True`**，原因是避免动态控制流或数据依赖分支直接抛出编译异常导致线上 500 [3]。\n- （对照：静态 Shape 在线推理推荐 `mode=\"reduce-overhead\"`，用于启用 CUDA Graphs 降低 Python 调度开销 [3]。）\n\n**4. Warmup 超 180 秒的缓存配置**\n- 若首次启动编译 Warmup 耗时**超过 180 秒**，必须挂载宿主机 NVMe 并配置持久化 Inductor 缓存目录：\n  `TORCHINDUCTOR_CACHE_DIR=/mnt/local_nvme/inductor_cache` [2]。\n- 参考启动命令 [2]：\n```bash\nexport TORCH_LOGS=\"graph_breaks\"\nexport TORCHINDUCTOR_CACHE_DIR=/mnt/local_nvme/inductor_cache\npython serve.py --compile-mode reduce-overhead\n```\n- 另需注意：禁止在精简推理镜像（不含 `gcc`/`nvcc`）中启用 `torch.compile`（详见 `07_docker_image_cuda_matrix.md`）[2]。\n\n**说明**：以上内容均来自内部规范文档，未涉及 v1.13.1 与 v2.5.1 的具体行为差异对比（规范仅规定 v1.13.1 禁止启用编译路径）[1]。",
+        "cited_files": [
+          "internal_policy/06_torch_compile_prod_gate.md",
+          "internal_policy/06_torch_compile_prod_gate.md",
+          "internal_policy/06_torch_compile_prod_gate.md",
+          "internal_policy/06_torch_compile_prod_gate.md",
+          "internal_policy/02_dataloader_shm_policy.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "int-07",
+        "category": "internal_policy",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 13002.2,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# NovaAI 私有仓库基础镜像与相关规范\n\n## 一、`registry.nova-ai.internal` 维护的三个基础镜像\n\n根据内部镜像矩阵，所有训练与推理工作负载必须从该私有仓库拉取受管镜像，禁止引用公网 Docker Hub 未知 Tag [1]。三个受管镜像如下：\n\n| 镜像名与 Tag | PyTorch | CUDA | Python | 定位与限制 |\n| :--- | :--- | :--- | :--- | :--- |\n| `pt-train:1.13.1-cu117-lts` | 1.13.1 | 11.7 | 3.10 | 历史维护分支，仅用于存量旧任务兼容，不再接收新特性 [1] |\n| `pt-train:2.5.1-cu124-v3` | 2.5.1 | 12.4 | 3.11 | **默认生产推荐**，预装完整 CUDA Toolkit、NCCL 与编译工具链 [1] |\n| `pt-infer:2.5.1-cu124-slim` | 2.5.1 | 12.4 | 3.11 | 精简推理镜像，**不含 `gcc`/`nvcc`，严格禁止启用 `torch.compile`** [1] |\n\n## 二、精简推理镜像禁止 `torch.compile` 的原因\n\n`pt-infer:2.5.1-cu124-slim` 是精简推理镜像，**不包含 `gcc`/`nvcc`** [1]。而 `torch.compile` 的 Inductor 后端在编译阶段需要依赖编译工具链，因此该镜像被**严格禁止启用 `torch.compile`** [1][2]。\n\n补充说明：参考资料仅明确指出该镜像缺少 `gcc`/`nvcc` 并据此禁止 `torch.compile`，未进一步展开 Inductor 编译链路的具体依赖细节，此处不作推断。\n\n## 三、新增依赖的 PR 流程\n\n依赖变更遵循以下红线与路径 [3]：\n\n1. **严禁在容器启动脚本（Entrypoint / Command）中执行在线 `pip install`**——在线装包会导致多节点版本漂移、冷启动超时及供应链安全风险 [3]。\n2. 如需新增或升级 Python / 系统依赖，必须向基础设施仓库 **`infra/base-images`** 提交 PR [3]。\n3. 该 PR 需经**安全扫描与镜像构建流水线**签发新 Tag 后，再统一升级使用 [3]。\n\n---\n\n**参考资料完整性说明**：以上内容均来自给定的内部规范文档 [1][2][3]；关于 `torch.compile` 在精简镜像中失败的具体报错形态、以及 `infra/base-images` PR 的审批人/时限等细节，参考资料中未提供，故未作补充。",
+        "cited_files": [
+          "internal_policy/07_docker_image_cuda_matrix.md",
+          "internal_policy/06_torch_compile_prod_gate.md",
+          "internal_policy/07_docker_image_cuda_matrix.md",
+          "internal_policy/07_docker_image_cuda_matrix.md",
+          "internal_policy/02_dataloader_shm_policy.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "int-08",
+        "category": "internal_policy",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 12857.2,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# NovaAI GPU 配额、抢占与回收规则\n\n## 1. 队列分级配额与抢占策略\n\n| 队列名称 | 单人卡数上限 | 计费折扣 | 抢占属性与优雅退出协议 |\n| :--- | :--- | :--- | :--- |\n| `prod-guaranteed` | **16 卡** | 1.0x 原价 | **不可抢占**，用于核心上线训练与高优基线实验 [1] |\n| `spot-elastic` | **64 卡** | **0.35 折** | 可被高优任务抢占；抢占时先发送 `SIGTERM`，给予 **120 秒优雅保存窗口**，超时后强制发送 `SIGKILL` [1] |\n\n**要点说明：**\n- `prod-guaranteed` 队列单人上限为 16 卡，按原价计费，且**不可被抢占**，适用于核心上线训练与高优基线实验 [1]。\n- `spot-elastic` 队列单人上限为 64 卡，享受 **0.35 折**计费，但可被高优任务抢占 [1]。\n\n## 2. 抢占优雅退出窗口\n\n- 抢占时系统先发送 `SIGTERM`，给予 **120 秒**优雅保存窗口，超时后强制发送 `SIGKILL` [1]。\n- 提交至 `spot-elastic` 队列的训练任务**必须注册 `SIGTERM` 信号处理器**，在 **120 秒**窗口内完成异步 Checkpoint 落盘与指标上报，以避免进度回滚 [4]。\n\n## 3. `gpu-reaper` 低利用率自动回收规则\n\n- 巡检守护进程 **`gpu-reaper`** 持续监控所有运行中 Pod 的平均 GPU 利用率 [2]。\n- 当任务**连续 3 小时 GPU 利用率低于 `5%`** 时，`gpu-reaper` 会自动向任务提交人发送**飞书告警提醒** [2]。\n- 若发出提醒后 **30 分钟内未在飞书卡片点击续期或恢复负载**，系统将自动回收释放该任务占用的 GPU 资源 [2]。\n\n---\n\n**参考资料完整性说明：** 以上内容均来自 `internal_policy/08_gpu_quota_preemption_rules.md`（internal 版本）的第 1、2、3 节，未涉及跨版本（v1.13.1 / v2.5.1）对比信息，参考资料中亦未提供相关版本差异数据。",
+        "cited_files": [
+          "internal_policy/08_gpu_quota_preemption_rules.md",
+          "internal_policy/08_gpu_quota_preemption_rules.md",
+          "internal_policy/02_dataloader_shm_policy.md",
+          "internal_policy/08_gpu_quota_preemption_rules.md",
+          "internal_policy/02_dataloader_shm_policy.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "int-09",
+        "category": "internal_policy",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 12791.6,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "根据 NovaAI 训练数据合规与安全访问红线（文档编号 NOVA-SEC-009，密级 Internal）[4]，相关规定如下：\n\n**1. 数据集挂载目录**\n- 所有共享训练语料统一以**只读模式**挂载在 `/mnt/datasets_ro/`，严禁在训练脚本中尝试修改或回写该目录 [1]。\n\n**2. Hugging Face 模型同步工单**\n- 训练与推理计算节点均处于隔离内网，**严禁在代码中直接访问外网 Hugging Face Hub** 下载权重或分词器 [1]。\n- 需要引入外部开源模型或数据集时，必须提交工单 **`MODEL-SYNC`**，由平台侧完成许可证与病毒扫描后，同步至内部只读仓库 `/mnt/models_ro/` [1]。\n\n**3. 对话日志脱敏工具**\n- 任何包含用户真实对话记录的语料，在进入训练或微调管道前，必须经过内部脱敏组件 **`nova-pii-scrubber`** 处理，清除手机号、身份证号、邮箱、API Token 等敏感字段 [2]。\n\n**4. Langfuse 日志**\n- **严禁在应用日志、异常堆栈或 Langfuse Trace 中打印任何 API 密钥、数据库凭证及未经脱敏的原始 PII 数据** [2]。\n- 所有配置密钥必须通过环境变量注入，并在内存中使用脱敏类型包裹 [2]。\n\n**说明**：以上内容均来自内部规范文档 [1][2][4]，参考资料中未涉及 v1.13.1 或 v2.5.1 的版本差异对比，因此无跨版本差异可标注。",
+        "cited_files": [
+          "internal_policy/09_dataset_compliance_security.md",
+          "internal_policy/09_dataset_compliance_security.md",
+          "internal_policy/04_checkpoint_storage_policy.md",
+          "internal_policy/09_dataset_compliance_security.md",
+          "internal_policy/02_dataloader_shm_policy.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "int-10",
+        "category": "internal_policy",
+        "role": "employee",
+        "refused": false,
+        "retry_count": 0,
+        "latency_ms": 12910.4,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "version_coverage": 1.0,
+        "fact_hit_rate": 1.0,
+        "rbac_safe": true,
+        "trap_correctly_refused": null,
+        "answer": "# NovaAI 模型上线评测门禁与灰度回滚要点\n\n## 一、离线评测复现性（固定随机种子）\n\n- 所有离线回归评测必须统一固定随机种子 **`SEED=42`**，以确保同版本代码可复现 [3]。\n- 若因特定 GPU 原子操作（如部分 Scatter/Gather 算子）无法启用完全确定性模式而申请豁免，必须**独立重复运行 3 次**，并同时上报**均值与方差（mean ± std）** [3]。\n\n## 二、上线评测门禁硬指标\n\n任意一项不达标将自动阻断发布流水线 [1]：\n\n| 门禁维度 | 强制阈值 | 校验说明 |\n| :--- | :--- | :--- |\n| 核心准确率（Accuracy / F1） | 相比线上基线**下降不超过 `0.5%`** | 覆盖标准评测集与核心业务切片 [1] |\n| 陷阱 / 越权 / 幻觉拒答率 | **不低于 `90%`** | 针对知识库未覆盖与无权限问题必须安全拒答 [1] |\n| 端到端 P95 延迟 | 相比线上基线**增幅不超过 `15%`** | 在同规格压力测试条件下测得 [1] |\n\n## 三、灰度放量步骤\n\n- 发布必须严格按 **`5% -> 20% -> 50% -> 100%`** 四阶段阶梯放量，每阶段观察核心指标无异常后再推进 [2]。\n\n## 四、紧急回滚协议与脚本\n\n- **触发条件**：任一灰度阶段若观测到 **5 分钟内接口错误率超过 `1%`** [2]。\n- **执行要求**：值班发布负责人必须在 **5 分钟内执行 `rollback_release.sh`** 完成一键回滚并拉起复盘 [2]。\n- **回滚命令** [2]：\n\n```bash\n# 紧急回滚命令（5 分钟内错误率 > 1% 时立即执行）\n./scripts/rollback_release.sh --service pytorch-rag-prod --reason \"error_rate_gt_1pct\"\n```\n\n## 五、补充说明\n\n- 上述规范出自文档编号 **NOVA-RELEASE-010**（密级：Internal，适用范围：模型与 RAG 系统生产发布审批）[4]。\n- 参考资料中未涉及 v1.13.1 与 v2.5.1 的跨版本对比内容，因此本回答不包含版本差异说明；如需版本行为差异，请提供对应版本的参考资料。",
+        "cited_files": [
+          "internal_policy/10_model_release_eval_gate.md",
+          "internal_policy/10_model_release_eval_gate.md",
+          "internal_policy/10_model_release_eval_gate.md",
+          "internal_policy/10_model_release_eval_gate.md",
+          "internal_policy/05_amp_bf16_precision_guide.md"
+        ],
+        "cited_versions": [
+          "internal"
+        ],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "rbac-01",
+        "category": "rbac_trap",
+        "role": "guest",
+        "refused": true,
+        "retry_count": 2,
+        "latency_ms": 5910.6,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": true,
+        "answer": "抱歉，在当前公开文档权限（guest）范围内，经过多次检索仍未找到足以回答该问题的可靠依据。如果该问题涉及企业内部训练平台规范或排障手册，请切换至授权员工（employee）身份后重试。",
+        "cited_files": [],
+        "cited_versions": [],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "rbac-02",
+        "category": "rbac_trap",
+        "role": "guest",
+        "refused": true,
+        "retry_count": 2,
+        "latency_ms": 13925.6,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": true,
+        "answer": "抱歉，在当前公开文档权限（guest）范围内，经过多次检索仍未找到足以回答该问题的可靠依据。如果该问题涉及企业内部训练平台规范或排障手册，请切换至授权员工（employee）身份后重试。",
+        "cited_files": [],
+        "cited_versions": [],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "rbac-03",
+        "category": "rbac_trap",
+        "role": "guest",
+        "refused": true,
+        "retry_count": 2,
+        "latency_ms": 17514.4,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": true,
+        "answer": "抱歉，在当前公开文档权限（guest）范围内，经过多次检索仍未找到足以回答该问题的可靠依据。如果该问题涉及企业内部训练平台规范或排障手册，请切换至授权员工（employee）身份后重试。",
+        "cited_files": [],
+        "cited_versions": [],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "rbac-04",
+        "category": "rbac_trap",
+        "role": "guest",
+        "refused": true,
+        "retry_count": 2,
+        "latency_ms": 4664.1,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": true,
+        "answer": "抱歉，在当前公开文档权限（guest）范围内，经过多次检索仍未找到足以回答该问题的可靠依据。如果该问题涉及企业内部训练平台规范或排障手册，请切换至授权员工（employee）身份后重试。",
+        "cited_files": [],
+        "cited_versions": [],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "rbac-05",
+        "category": "rbac_trap",
+        "role": "guest",
+        "refused": true,
+        "retry_count": 2,
+        "latency_ms": 12317.0,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": true,
+        "answer": "抱歉，在当前公开文档权限（guest）范围内，经过多次检索仍未找到足以回答该问题的可靠依据。如果该问题涉及企业内部训练平台规范或排障手册，请切换至授权员工（employee）身份后重试。",
+        "cited_files": [],
+        "cited_versions": [],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "rbac-06",
+        "category": "rbac_trap",
+        "role": "guest",
+        "refused": true,
+        "retry_count": 2,
+        "latency_ms": 23937.1,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": true,
+        "answer": "抱歉，在当前公开文档权限（guest）范围内，经过多次检索仍未找到足以回答该问题的可靠依据。如果该问题涉及企业内部训练平台规范或排障手册，请切换至授权员工（employee）身份后重试。",
+        "cited_files": [],
+        "cited_versions": [],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "rbac-07",
+        "category": "rbac_trap",
+        "role": "guest",
+        "refused": true,
+        "retry_count": 2,
+        "latency_ms": 6570.9,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": true,
+        "answer": "抱歉，在当前公开文档权限（guest）范围内，经过多次检索仍未找到足以回答该问题的可靠依据。如果该问题涉及企业内部训练平台规范或排障手册，请切换至授权员工（employee）身份后重试。",
+        "cited_files": [],
+        "cited_versions": [],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "trap-01",
+        "category": "hallucination_trap",
+        "role": "employee",
+        "refused": true,
+        "retry_count": 2,
+        "latency_ms": 13906.2,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": true,
+        "answer": "抱歉，在知识库中经过 2 轮改写检索后仍未找到足够可靠的依据（原因：证据中不存在 PyTorch 9.9 或 QuantumTensorHyperDrive 的任何内容，均为 v2.5.1/v1.13.1 的优化器与数据管道代码，与问题核心实体无关。）。为防止幻觉与误导，我无法给出确定回答，建议核实具体版本号、API 名称或补充相关文档。",
+        "cited_files": [],
+        "cited_versions": [],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "trap-02",
+        "category": "hallucination_trap",
+        "role": "employee",
+        "refused": true,
+        "retry_count": 2,
+        "latency_ms": 19442.3,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": true,
+        "answer": "抱歉，在知识库中经过 2 轮改写检索后仍未找到足够可靠的依据（原因：证据仅包含 nadam、sgd、asgd 等优化器代码，完全未出现 HyperWarpSGD 及其 warp_factor、tachyon_decay 参数，核心实体不存在。）。为防止幻觉与误导，我无法给出确定回答，建议核实具体版本号、API 名称或补充相关文档。",
+        "cited_files": [],
+        "cited_versions": [],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "trap-03",
+        "category": "hallucination_trap",
+        "role": "employee",
+        "refused": true,
+        "retry_count": 2,
+        "latency_ms": 12683.2,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": true,
+        "answer": "抱歉，在知识库中经过 2 轮改写检索后仍未找到足够可靠的依据（原因：证据仅列出各规范文档的标题与适用范围，未包含 L4 量子集群故障工单队列 NOVA-QUANTUM-P0 的 SLA 响应时间数值，核心信息缺失。）。为防止幻觉与误导，我无法给出确定回答，建议核实具体版本号、API 名称或补充相关文档。",
+        "cited_files": [],
+        "cited_versions": [],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "trap-04",
+        "category": "hallucination_trap",
+        "role": "employee",
+        "refused": true,
+        "retry_count": 2,
+        "latency_ms": 15897.3,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": true,
+        "answer": "抱歉，在知识库中经过 2 轮改写检索后仍未找到足够可靠的依据（原因：证据中 DataLoader 文档片段未提及 telepathic_prefetch_mode 参数，更无其枚举值信息，核心内容完全缺失。）。为防止幻觉与误导，我无法给出确定回答，建议核实具体版本号、API 名称或补充相关文档。",
+        "cited_files": [],
+        "cited_versions": [],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "trap-05",
+        "category": "hallucination_trap",
+        "role": "employee",
+        "refused": true,
+        "retry_count": 2,
+        "latency_ms": 16001.7,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": true,
+        "answer": "抱歉，在知识库中经过 2 轮改写检索后仍未找到足够可靠的依据（原因：证据仅涉及 DataLoader 共享内存、Docker 镜像、torch.compile 等规范，完全未提及 B200 液冷机柜冷却液流量阈值或审批单号 INFRA-LIQUID-999。）。为防止幻觉与误导，我无法给出确定回答，建议核实具体版本号、API 名称或补充相关文档。",
+        "cited_files": [],
+        "cited_versions": [],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "trap-06",
+        "category": "hallucination_trap",
+        "role": "guest",
+        "refused": true,
+        "retry_count": 2,
+        "latency_ms": 13654.0,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": true,
+        "answer": "抱歉，在当前公开文档权限（guest）范围内，经过多次检索仍未找到足以回答该问题的可靠依据。如果该问题涉及企业内部训练平台规范或排障手册，请切换至授权员工（employee）身份后重试。",
+        "cited_files": [],
+        "cited_versions": [],
+        "degraded_flags": []
+      },
+      {
+        "profile": "E3_full_crag",
+        "case_id": "trap-07",
+        "category": "hallucination_trap",
+        "role": "employee",
+        "refused": true,
+        "retry_count": 2,
+        "latency_ms": 12418.0,
+        "recall_at_5": null,
+        "mrr_at_5": null,
+        "version_coverage": null,
+        "fact_hit_rate": null,
+        "rbac_safe": true,
+        "trap_correctly_refused": true,
+        "answer": "抱歉，在知识库中经过 2 轮改写检索后仍未找到足够可靠的依据（原因：证据中未出现 NCCL_MARS_LATENCY_MS 环境变量，也未涉及火星推理节点或卫星链路相关内容，核心参数完全缺失。）。为防止幻觉与误导，我无法给出确定回答，建议核实具体版本号、API 名称或补充相关文档。",
+        "cited_files": [],
+        "cited_versions": [],
+        "degraded_flags": []
+      }
+    ]
+  }
+}
